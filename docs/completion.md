@@ -1,3 +1,5 @@
+**English** · [Deutsch](de/completion.md) · [Français](fr/completion.md) · [Español](es/completion.md) · [Polski](pl/completion.md) · [Русский](ru/completion.md)
+
 # Word completion
 
 **Ctrl+Space** (on the Mac also **⌥Esc**) completes the word left of the cursor (prompt 023):

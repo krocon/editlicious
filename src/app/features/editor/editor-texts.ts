@@ -1,5 +1,25 @@
 import { translatable } from '../../core/i18n/i18n';
 
+function plPlural(n: number, one: string, few: string, other: string): string {
+  if (n === 1) return one;
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  return mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? few : other;
+}
+
+function ruPlural(n: number, one: string, few: string, other: string): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return other;
+}
+
+function countOf(n: string): number {
+  const digits = String(n).replace(/\D/g, '');
+  return digits ? Number(digits) : Number.NaN;
+}
+
 /** Texts of the editor surface (English = source, German below; design 009). */
 const EN = {
   label: 'Text editor',
@@ -107,6 +127,228 @@ export const EDITOR_TEXTS = translatable('editor', EN, {
     noExpression: 'Am Cursor steht kein Rechenausdruck.',
     noLineComment: 'Diese Sprache hat keinen Zeilenkommentar.',
     resultCopied: 'Ergebnis kopiert.',
+  },
+  fr: {
+    label: 'Éditeur de texte',
+    trimmed: (n: number) =>
+      `Espaces en fin de ligne supprimés sur ${n} ${n <= 1 ? 'ligne' : 'lignes'}.`,
+    clipboardEmpty: 'Le presse-papiers ne contient aucun texte.',
+    clipboardFailed: 'Impossible d’utiliser le presse-papiers.',
+    noMoreMatches: 'Plus aucune occurrence.',
+    htmlTooLarge:
+      'Trop volumineux pour « Copier en HTML » – sélectionnez au maximum 20 000 lignes.',
+    copiedHtml: 'Copié en HTML.',
+    sortTooLarge:
+      'Trop volumineux pour trier en une fois – sélectionnez au maximum 512 Mo de lignes.',
+    encoding: 'Encodage',
+    encodingPlaceholder: 'Tapez pour filtrer les encodages',
+    lineEndings: 'Fins de ligne',
+    lineEndingsPlaceholder: 'Convertir tous les sauts de ligne en…',
+    lf: 'LF – Unix, macOS',
+    crlf: 'CRLF – Windows',
+    cr: 'CR – Mac OS classique',
+    status: 'État',
+    position: (line: number, col: number) => `Lig ${line}, Col ${col}`,
+    selected: (chars: number, lines: number) =>
+      lines > 1
+        ? `${chars} ${chars <= 1 ? 'sélectionné' : 'sélectionnés'} (${lines} lignes)`
+        : `${chars} ${chars <= 1 ? 'sélectionné' : 'sélectionnés'}`,
+    carets: (n: number) => `${n} ${n <= 1 ? 'curseur' : 'curseurs'}`,
+    lines: (n: string) => {
+      const c = countOf(n);
+      return `${n} ${c === 0 || c === 1 ? 'ligne' : 'lignes'}`;
+    },
+    overwrite: 'ÉCR',
+    wrap: 'Retour ligne',
+    longUnwrapped: 'lignes longues non renvoyées',
+    plainText: 'Texte brut',
+    bom: 'avec BOM',
+    mixed: 'mixte',
+    changeEncoding: 'Changer l’encodage',
+    changeLineEndings: 'Convertir les fins de ligne',
+    changeLanguage: 'Changer de langage',
+    noColor: 'Aucune valeur de couleur au curseur.',
+    noMarker: 'Le curseur ne se trouve sur aucun mot marqué.',
+    markerCount: (word: string, n: string) => `${word} · ${n}×`,
+    markerTitle: 'Occurrences du mot marqué (F7 / ⇧F7 pour naviguer)',
+    caretColor: (v: string) => `Couleur ${v}`,
+    notDefined: 'non défini',
+    suggestions: 'Suggestions',
+    insertResult: 'insérer le résultat',
+    replaceExpression: 'remplacer l’expression',
+    rounded: 'arrondi',
+    hexadecimal: 'hexadécimal',
+    wordKind: 'mot',
+    keywordKind: 'mot-clé',
+    snippetKind: 'extrait',
+    noSuggestions: 'Aucune suggestion.',
+    noNote: 'Aucun marqueur.',
+    noExpression: 'Aucune expression arithmétique au curseur.',
+    noLineComment: 'Ce langage n’a pas de commentaire de ligne.',
+    resultCopied: 'Résultat copié.',
+  },
+  es: {
+    label: 'Editor de texto',
+    trimmed: (n: number) =>
+      `Espacios al final de línea eliminados en ${n} ${n === 1 ? 'línea' : 'líneas'}.`,
+    clipboardEmpty: 'El portapapeles no contiene texto.',
+    clipboardFailed: 'No se pudo usar el portapapeles.',
+    noMoreMatches: 'No hay más apariciones.',
+    htmlTooLarge:
+      'Demasiado grande para «Copiar como HTML» – selecciona como máximo 20 000 líneas.',
+    copiedHtml: 'Copiado como HTML.',
+    sortTooLarge: 'Demasiado para ordenar de una vez – selecciona como máximo 512 MB de líneas.',
+    encoding: 'Codificación',
+    encodingPlaceholder: 'Escribe para filtrar codificaciones',
+    lineEndings: 'Finales de línea',
+    lineEndingsPlaceholder: 'Convertir cada salto de línea a…',
+    lf: 'LF – Unix, macOS',
+    crlf: 'CRLF – Windows',
+    cr: 'CR – Mac OS clásico',
+    status: 'Estado',
+    position: (line: number, col: number) => `Lín ${line}, Col ${col}`,
+    selected: (chars: number, lines: number) =>
+      lines > 1
+        ? `${chars} ${chars === 1 ? 'seleccionado' : 'seleccionados'} (${lines} líneas)`
+        : `${chars} ${chars === 1 ? 'seleccionado' : 'seleccionados'}`,
+    carets: (n: number) => `${n} ${n === 1 ? 'cursor' : 'cursores'}`,
+    lines: (n: string) => `${n} ${countOf(n) === 1 ? 'línea' : 'líneas'}`,
+    overwrite: 'SOB',
+    wrap: 'Ajuste',
+    longUnwrapped: 'líneas largas sin ajustar',
+    plainText: 'Texto plano',
+    bom: 'con BOM',
+    mixed: 'mixto',
+    changeEncoding: 'Cambiar la codificación',
+    changeLineEndings: 'Convertir los finales de línea',
+    changeLanguage: 'Cambiar el lenguaje',
+    noColor: 'No hay ningún valor de color en el cursor.',
+    noMarker: 'El cursor no está sobre ninguna palabra marcada.',
+    markerCount: (word: string, n: string) => `${word} · ${n}×`,
+    markerTitle: 'Apariciones de la palabra marcada (F7 / ⇧F7 para saltar)',
+    caretColor: (v: string) => `Color ${v}`,
+    notDefined: 'no definido',
+    suggestions: 'Sugerencias',
+    insertResult: 'insertar el resultado',
+    replaceExpression: 'reemplazar la expresión',
+    rounded: 'redondeado',
+    hexadecimal: 'hexadecimal',
+    wordKind: 'palabra',
+    keywordKind: 'palabra clave',
+    snippetKind: 'fragmento',
+    noSuggestions: 'Sin sugerencias.',
+    noNote: 'Sin marcadores.',
+    noExpression: 'No hay ninguna expresión aritmética en el cursor.',
+    noLineComment: 'Este lenguaje no tiene comentario de línea.',
+    resultCopied: 'Resultado copiado.',
+  },
+  pl: {
+    label: 'Edytor tekstu',
+    trimmed: (n: number) =>
+      `Usunięto końcowe białe znaki (${n} ${plPlural(n, 'wiersz', 'wiersze', 'wierszy')}).`,
+    clipboardEmpty: 'Schowek nie zawiera tekstu.',
+    clipboardFailed: 'Nie udało się użyć schowka.',
+    noMoreMatches: 'Brak kolejnych wystąpień.',
+    htmlTooLarge: 'Za dużo dla „Kopiuj jako HTML” – zaznacz najwyżej 20 000 wierszy.',
+    copiedHtml: 'Skopiowano jako HTML.',
+    sortTooLarge: 'Za dużo do jednorazowego sortowania – zaznacz najwyżej 512 MB wierszy.',
+    encoding: 'Kodowanie',
+    encodingPlaceholder: 'Wpisz, aby filtrować kodowania',
+    lineEndings: 'Końce wierszy',
+    lineEndingsPlaceholder: 'Zamień wszystkie końce wierszy na…',
+    lf: 'LF – Unix, macOS',
+    crlf: 'CRLF – Windows',
+    cr: 'CR – klasyczny Mac OS',
+    status: 'Stan',
+    position: (line: number, col: number) => `Wrs ${line}, Kol ${col}`,
+    selected: (chars: number, lines: number) =>
+      lines > 1
+        ? `zaznaczono ${chars} (${lines} ${plPlural(lines, 'wiersz', 'wiersze', 'wierszy')})`
+        : `zaznaczono ${chars}`,
+    carets: (n: number) => `${n} ${plPlural(n, 'kursor', 'kursory', 'kursorów')}`,
+    lines: (n: string) => `${n} ${plPlural(countOf(n), 'wiersz', 'wiersze', 'wierszy')}`,
+    overwrite: 'NAD',
+    wrap: 'Zawijanie',
+    longUnwrapped: 'długie wiersze bez zawijania',
+    plainText: 'Zwykły tekst',
+    bom: 'z BOM',
+    mixed: 'mieszane',
+    changeEncoding: 'Zmień kodowanie',
+    changeLineEndings: 'Przekonwertuj końce wierszy',
+    changeLanguage: 'Zmień język składni',
+    noColor: 'Pod kursorem nie ma wartości koloru.',
+    noMarker: 'Kursor nie stoi na oznaczonym słowie.',
+    markerCount: (word: string, n: string) => `${word} · ${n}×`,
+    markerTitle: 'Wystąpienia oznaczonego słowa (F7 / ⇧F7 przeskakuje)',
+    caretColor: (v: string) => `Kolor ${v}`,
+    notDefined: 'niezdefiniowane',
+    suggestions: 'Podpowiedzi',
+    insertResult: 'wstaw wynik',
+    replaceExpression: 'zastąp wyrażenie',
+    rounded: 'zaokrąglone',
+    hexadecimal: 'szesnastkowo',
+    wordKind: 'słowo',
+    keywordKind: 'słowo kluczowe',
+    snippetKind: 'fragment',
+    noSuggestions: 'Brak podpowiedzi.',
+    noNote: 'Brak znaczników.',
+    noExpression: 'Pod kursorem nie ma wyrażenia arytmetycznego.',
+    noLineComment: 'Ten język nie ma komentarza wierszowego.',
+    resultCopied: 'Wynik skopiowany.',
+  },
+  ru: {
+    label: 'Текстовый редактор',
+    trimmed: (n: number) =>
+      `Пробелы в конце удалены (${n} ${ruPlural(n, 'строка', 'строки', 'строк')}).`,
+    clipboardEmpty: 'Буфер обмена не содержит текста.',
+    clipboardFailed: 'Не удалось обратиться к буферу обмена.',
+    noMoreMatches: 'Больше вхождений нет.',
+    htmlTooLarge: 'Слишком много для «Копировать как HTML» — выделите не более 20 000 строк.',
+    copiedHtml: 'Скопировано как HTML.',
+    sortTooLarge: 'Слишком большой объём для сортировки — выделите не более 512 МБ строк.',
+    encoding: 'Кодировка',
+    encodingPlaceholder: 'Введите для фильтрации кодировок',
+    lineEndings: 'Окончания строк',
+    lineEndingsPlaceholder: 'Преобразовать все переводы строк в…',
+    lf: 'LF – Unix, macOS',
+    crlf: 'CRLF – Windows',
+    cr: 'CR – классическая Mac OS',
+    status: 'Состояние',
+    position: (line: number, col: number) => `Стр ${line}, Стб ${col}`,
+    selected: (chars: number, lines: number) =>
+      lines > 1
+        ? `выделено: ${chars} (${lines} ${ruPlural(lines, 'строка', 'строки', 'строк')})`
+        : `выделено: ${chars}`,
+    carets: (n: number) => `${n} ${ruPlural(n, 'курсор', 'курсора', 'курсоров')}`,
+    lines: (n: string) => `${n} ${ruPlural(countOf(n), 'строка', 'строки', 'строк')}`,
+    overwrite: 'ЗАМ',
+    wrap: 'Перенос',
+    longUnwrapped: 'длинные строки без переноса',
+    plainText: 'Обычный текст',
+    bom: 'с BOM',
+    mixed: 'смешанные',
+    changeEncoding: 'Сменить кодировку',
+    changeLineEndings: 'Преобразовать окончания строк',
+    changeLanguage: 'Сменить язык',
+    noColor: 'Под курсором нет значения цвета.',
+    noMarker: 'Курсор не находится на отмеченном слове.',
+    markerCount: (word: string, n: string) => `${word} · ${n}×`,
+    markerTitle: 'Вхождения отмеченного слова (переход: F7 / ⇧F7)',
+    caretColor: (v: string) => `Цвет ${v}`,
+    notDefined: 'не определено',
+    suggestions: 'Подсказки',
+    insertResult: 'вставить результат',
+    replaceExpression: 'заменить выражение',
+    rounded: 'округлено',
+    hexadecimal: 'шестнадцатеричное',
+    wordKind: 'слово',
+    keywordKind: 'ключевое слово',
+    snippetKind: 'фрагмент',
+    noSuggestions: 'Нет подсказок.',
+    noNote: 'Нет отметок.',
+    noExpression: 'Под курсором нет арифметического выражения.',
+    noLineComment: 'В этом языке нет строчного комментария.',
+    resultCopied: 'Результат скопирован.',
   },
 });
 

@@ -46,7 +46,7 @@ export class SettingsStore implements ViewSettings {
     // apply: language, fonts, scheme and menu bar into the chrome
     effect(() => {
       const s = this.settings();
-      setLanguage(s.language === 'auto' ? systemLanguage() : s.language);
+      setLanguage(s.language === 'auto' || s.language === 'system' ? systemLanguage() : s.language);
       const root = this.doc.documentElement;
       root.style.setProperty('--editor-font-size', `${s.fontSize}px`);
       root.style.setProperty('--font-editor', this.fontFamily());

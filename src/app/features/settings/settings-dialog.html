@@ -9,12 +9,16 @@
           id="set-lang"
           class="input"
           data-autofocus
-          [value]="s.language"
+          [value]="s.language === 'system' ? 'auto' : s.language"
           (change)="set('language', $any(value($event)))"
         >
           <option value="auto">{{ t.languageAuto }}</option>
-          <option value="en">English</option>
-          <option value="de">Deutsch</option>
+          <option value="de" lang="de">Deutsch</option>
+          <option value="en" lang="en">English</option>
+          <option value="fr" lang="fr">Français</option>
+          <option value="es" lang="es">Español</option>
+          <option value="pl" lang="pl">Polski</option>
+          <option value="ru" lang="ru">Русский</option>
         </select>
       </label>
       <label class="row" for="set-le">

@@ -21,7 +21,7 @@ import { ActionService } from '../core/actions/action.service';
 import { KeyboardDispatcher } from '../core/actions/keyboard-dispatcher';
 import { EditorApi } from '../core/editor/editor-api';
 import { Command, DecoInfo, Frame, MatchCount, Pos, Query } from '../core/editor/editor.models';
-import { systemLanguage, useLanguage } from '../core/i18n/i18n';
+import { Language, matchLanguage, systemLanguage, useLanguage } from '../core/i18n/i18n';
 import { Scheme, SCHEMES } from '../core/settings/settings.models';
 import {
   EDITOR_CLIPBOARD,
@@ -186,6 +186,15 @@ function lineNumbersAttribute(v: unknown): 'absolute' | 'relative' | 'off' {
   return v === 'relative' || v === 'off' ? v : 'absolute';
 }
 
+export type EmbedUiLanguage = 'auto' | 'system' | Language;
+
+function uiLanguageAttribute(v: unknown): EmbedUiLanguage {
+  if (typeof v !== 'string') return 'auto';
+  const norm = v.trim().toLowerCase();
+  if (norm === 'auto' || norm === 'system' || norm === '') return 'auto';
+  return matchLanguage(norm) ?? 'auto';
+}
+
 /**
  * The embeddable editor (design 025 E9): the app's editor view on its own engine session, in a
  * shadow root – as Angular component `<ed-editor>` and, via `element.ts`, as custom element
@@ -271,7 +280,9 @@ export class EditliciousEditor {
   readonly overview = input(true, { transform: booleanAttribute });
   readonly mathHints = input(true, { transform: booleanAttribute });
   readonly wordSuggest = input(false, { transform: booleanAttribute });
-  readonly uiLanguage = input<'auto' | 'en' | 'de'>('auto');
+  readonly uiLanguage = input<EmbedUiLanguage, unknown>('auto', {
+    transform: uiLanguageAttribute,
+  });
   /**
    * Suggestions the page provides (design 028): a function `(ctx) => items` (may be async), or
    * `{ provideCompletions, triggerCharacters }`. Property only.
@@ -368,7 +379,7 @@ export class EditliciousEditor {
     });
     effect(() => {
       const l = this.uiLanguage();
-      if (l !== 'auto') useLanguage(l);
+      if (l !== 'auto' && l !== 'system') useLanguage(l);
       else untracked(() => useLanguage(systemLanguage()));
     });
     afterNextRender(() => {

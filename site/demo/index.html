@@ -3,7 +3,7 @@
   editlicious – live demo (prompt 011): the editor engine ed-core compiled to WebAssembly (pkg/, built with
   `pnpm site:demo` or the "Site demo" workflow). Everything runs in the browser; nothing is sent anywhere.
 -->
-<html lang="en">
+<html lang="en" data-i18n-page="demo">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -87,8 +87,20 @@
         padding: 4px 10px;
       }
       button { cursor: pointer; }
-      button:hover { border-color: var(--accent); }
-      :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+      button:hover, select:hover { border-color: var(--accent); }
+      :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+        border: 0;
+      }
+      .lang-select { min-height: 30px; cursor: pointer; }
       label.check { display: inline-flex; gap: 6px; align-items: center; }
       #loaded, #status { color: var(--muted); font-size: 13px; }
       main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 16px; gap: 8px; }
@@ -159,18 +171,29 @@
       footer a { color: var(--accent); }
       body:not(.ready) #editor { opacity: 0.4; }
     </style>
+    <script src="../i18n.js" defer></script>
   </head>
   <body>
     <header>
-      <a class="home" href="../">← editlicious</a>
-      <button type="button" id="sample">Example</button>
-      <button type="button" id="big">1,000,000 lines</button>
-      <button type="button" id="long">One 5,000,000-character line</button>
-      <label class="check"><input type="checkbox" id="wrap"> Wrap <kbd>Alt Z</kbd></label>
-      <label>Language <select id="lang"><option value="">Plain text</option></select></label>
-      <input type="search" id="find" placeholder="Find (Enter: next)" aria-label="Find">
+      <h1 class="sr-only" data-i18n="demo.h1">editlicious – live demo in your browser</h1>
+      <a class="home" href="../" aria-label="Back to editlicious home page" data-i18n-aria="common.backHomeAria">← editlicious</a>
+      <button type="button" id="sample" data-i18n="demo.sample">Example</button>
+      <button type="button" id="big" data-i18n="demo.big">1,000,000 lines</button>
+      <button type="button" id="long" data-i18n="demo.long">One 5,000,000-character line</button>
+      <label class="check"><input type="checkbox" id="wrap"> <span data-i18n="demo.wrap">Wrap</span> <kbd>Alt Z</kbd></label>
+      <label><span data-i18n="demo.language">Language</span> <select id="lang"><option value="" data-i18n="demo.plainText">Plain text</option></select></label>
+      <input type="search" id="find" placeholder="Find (Enter: next)" aria-label="Find" data-i18n-placeholder="demo.findPlaceholder" data-i18n-aria="demo.findAria">
       <span class="spacer"></span>
       <span id="loaded" aria-live="polite"></span>
+      <label class="sr-only" for="site-lang-select" data-i18n="common.languageLabel">Site language</label>
+      <select id="site-lang-select" class="lang-select" name="lang">
+        <option value="en" lang="en">English</option>
+        <option value="de" lang="de">Deutsch</option>
+        <option value="fr" lang="fr">Français</option>
+        <option value="es" lang="es">Español</option>
+        <option value="pl" lang="pl">Polski</option>
+        <option value="ru" lang="ru">Русский</option>
+      </select>
     </header>
     <main>
       <div id="editor">
@@ -179,12 +202,12 @@
         <div id="text" aria-hidden="true"></div>
         <div id="vbar" hidden><div id="thumb"></div></div>
         <div id="hint" class="pop" role="tooltip" hidden></div>
-        <ul id="suggest" class="pop" role="listbox" aria-label="Suggestions" hidden></ul>
-        <textarea id="input" aria-label="Text editor" autocapitalize="off" autocomplete="off" spellcheck="false" wrap="off"></textarea>
+        <ul id="suggest" class="pop" role="listbox" aria-label="Suggestions" data-i18n-aria="demo.suggestAria" hidden></ul>
+        <textarea id="input" aria-label="Text editor" data-i18n-aria="demo.inputAria" autocapitalize="off" autocomplete="off" spellcheck="false" wrap="off"></textarea>
       </div>
       <div id="status" role="status"></div>
     </main>
-    <footer>
+    <footer data-i18n="demo.footer">
       The same Rust engine as the desktop app, compiled to WebAssembly – it runs only in this tab, nothing is
       uploaded. The app adds files, search &amp; replace, sorting, colour schemes and much more:
       <a href="../#download">get editlicious</a>.

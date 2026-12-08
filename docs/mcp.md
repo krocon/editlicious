@@ -1,3 +1,5 @@
+**English** · [Deutsch](de/mcp.md) · [Français](fr/mcp.md) · [Español](es/mcp.md) · [Polski](pl/mcp.md) · [Русский](ru/mcp.md)
+
 # AI control (MCP)
 
 editlicious can be driven by an AI assistant such as Claude Code through the

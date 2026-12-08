@@ -91,7 +91,7 @@ Every attribute is also a property (`el.wordWrap = true`). Properties may be set
 | – | `completionProvider` | a function `(ctx) => items` – see [Suggestions from your page](#suggestions-from-your-page) | `null` |
 | – | `snippets` | `[{ prefix, body, description? }]` – see [Snippets](#snippets) | `null` |
 | `line-comment` | `lineComment` | what starts a line comment, when you know better than the grammar: `'--'` or `['--', '#']` (attribute: separated by blanks) – see [Line comments](#line-comments) | the language's |
-| `ui-language` | `uiLanguage` | `auto`, `en`, `de` | `auto` |
+| `ui-language` | `uiLanguage` | `auto`, `system`, `en`, `de`, `fr`, `es`, `pl`, `ru` | `auto` |
 
 Boolean attributes follow HTML: present = `true` (`<editlicious-editor readonly word-wrap>`).
 

@@ -1,3 +1,5 @@
+**English** · [Deutsch](de/scripts.md) · [Français](fr/scripts.md) · [Español](es/scripts.md) · [Polski](pl/scripts.md) · [Русский](ru/scripts.md)
+
 # Recordings and typing scripts
 
 editlicious can record what you do in a document and play it back – at the original speed, faster, slower or like

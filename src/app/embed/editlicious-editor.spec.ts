@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { OS } from '../core/actions/platform';
+import { language, setLanguage } from '../core/i18n/i18n';
 import { textFrame } from '../../testing/fake-editor-api';
 import { FakeEmbedEngineApi } from '../../testing/fake-embed-engine-api';
 import {
@@ -31,6 +32,7 @@ const flush = async () => {
       [wordSuggest]="suggestA()"
       [readOnly]="readOnlyA()"
       [lineComment]="commentA()"
+      [uiLanguage]="uiLangA()"
       [wordWrap]="true"
       lineNumbers="relative"
       [statusBar]="true"
@@ -50,6 +52,7 @@ class Host {
   readonly suggestA = signal(false);
   readonly readOnlyA = signal(false);
   readonly commentA = signal<string | string[] | null>(null);
+  readonly uiLangA = signal<string>('auto');
   changes: EdChange[] = [];
   carets: EdCaret[] = [];
   ready: string[] = [];
@@ -98,6 +101,7 @@ describe('EditliciousEditor (design 025)', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     document.body.innerHTML = '';
+    setLanguage('en');
   });
 
   it('starts one engine session per instance with its text and language', async () => {
@@ -516,5 +520,19 @@ describe('EditliciousEditor (design 025)', () => {
     fixture.destroy();
     await flush();
     expect(api.closed.sort()).toEqual(ids.sort());
+  });
+
+  it('switches uiLanguage across all six languages without touching host <html lang>', async () => {
+    document.documentElement.lang = 'en-US';
+    const { fixture, host } = await setup();
+    for (const lang of ['de', 'fr', 'es', 'pl', 'ru', 'en'] as const) {
+      host.uiLangA.set(lang);
+      await fixture.whenStable();
+      expect(language()).toBe(lang);
+      expect(document.documentElement.lang).toBe('en-US');
+    }
+    host.uiLangA.set('system');
+    await fixture.whenStable();
+    expect(document.documentElement.lang).toBe('en-US');
   });
 });

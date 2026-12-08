@@ -37,11 +37,28 @@ describe('SettingsDialog', () => {
     expect(el.querySelector('h2')?.textContent).toBe('Settings');
 
     const lang = el.querySelector<HTMLSelectElement>('#set-lang')!;
+    expect(lang.options.length).toBe(7);
     lang.value = 'de';
     lang.dispatchEvent(new Event('change'));
     await fixture.whenStable();
     expect(store.settings().language).toBe('de');
     expect(el.querySelector('h2')?.textContent).toBe('Einstellungen');
+
+    lang.value = 'fr';
+    lang.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(store.settings().language).toBe('fr');
+    expect(el.querySelector('h2')?.textContent).toBe('Paramètres');
+
+    lang.value = 'ru';
+    lang.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(store.settings().language).toBe('ru');
+    expect(el.querySelector('h2')?.textContent).toBe('Настройки');
+
+    lang.value = 'de';
+    lang.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
 
     const size = el.querySelector<HTMLInputElement>('#set-size')!;
     size.value = '20';

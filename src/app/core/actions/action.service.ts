@@ -2,10 +2,22 @@ import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core'
 import { KeymapApi } from '../menu/menu-api';
 import { actionDef, ActionDef } from './action-catalog';
 import { ACTION_LABELS_DE } from './action-catalog.de';
-import { language } from '../i18n/i18n';
+import { ACTION_LABELS_ES } from './action-catalog.es';
+import { ACTION_LABELS_FR } from './action-catalog.fr';
+import { ACTION_LABELS_PL } from './action-catalog.pl';
+import { ACTION_LABELS_RU } from './action-catalog.ru';
+import { language, TranslatedLanguage } from '../i18n/i18n';
 import { buildKeymap, Keymap } from './keymap';
 import { OS } from './platform';
 import { formatChord } from './shortcut';
+
+const ACTION_LABELS: Readonly<Record<TranslatedLanguage, Record<string, string>>> = {
+  de: ACTION_LABELS_DE,
+  fr: ACTION_LABELS_FR,
+  es: ACTION_LABELS_ES,
+  pl: ACTION_LABELS_PL,
+  ru: ACTION_LABELS_RU,
+};
 
 /** What a view offers for an action. */
 export interface ActionHandler {
@@ -110,7 +122,8 @@ export class ActionService {
   /** The label in the UI language (reactive, design 009). */
   label(id: string): string {
     const en = actionDef(id)?.label ?? id;
-    return language() === 'de' ? (ACTION_LABELS_DE[id] ?? en) : en;
+    const lang = language();
+    return lang === 'en' ? en : (ACTION_LABELS[lang]?.[id] ?? en);
   }
 
   /** The chords of an action (canonical). */

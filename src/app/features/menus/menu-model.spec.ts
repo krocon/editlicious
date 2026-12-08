@@ -1,4 +1,15 @@
+import { TestBed } from '@angular/core/testing';
+import { OS } from '../../core/actions/platform';
+import { EditorApi } from '../../core/editor/editor-api';
+import { setLanguage } from '../../core/i18n/i18n';
+import { MenuApi, MenuSpec } from '../../core/menu/menu-api';
+import { SettingsApi } from '../../core/settings/settings-api';
+import { WorkspaceApi } from '../../core/workspace/workspace-api';
+import { FakeEditorApi } from '../../../testing/fake-editor-api';
+import { FakeSettingsApi } from '../../../testing/fake-settings-api';
+import { FakeWorkspaceApi } from '../../../testing/fake-workspace-api';
 import { buildMenuModel, isRadio, menuChord, menuLabel, resolveMenu, toSpec } from './menu-model';
+import { MenuService } from './menu.service';
 
 const look = {
   label: (id: string) => `L:${id}`,
@@ -51,5 +62,49 @@ describe('menu model', () => {
     expect(menuLabel('')).toBe('…');
     expect(isRadio('view.tabs.show')).toBe(true);
     expect(isRadio('file.save')).toBe(false);
+  });
+
+  it('rebuilds and resends the native macOS menu when the language switches', async () => {
+    vi.useFakeTimers();
+    try {
+      const specs: MenuSpec[] = [];
+      const fakeMenuApi: MenuApi = {
+        setAppMenu: (spec) => {
+          specs.push(spec);
+          return Promise.resolve();
+        },
+        onAction: () => Promise.resolve(() => undefined),
+      };
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: OS, useValue: 'mac' },
+          { provide: MenuApi, useValue: fakeMenuApi },
+          { provide: SettingsApi, useClass: FakeSettingsApi },
+          { provide: EditorApi, useClass: FakeEditorApi },
+          { provide: WorkspaceApi, useClass: FakeWorkspaceApi },
+        ],
+      });
+      const menus = TestBed.inject(MenuService);
+      menus.start();
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(specs.length).toBe(1);
+      expect(specs[0].menus[0].label).toBe('File');
+
+      setLanguage('fr');
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(specs.length).toBe(2);
+      expect(specs[1].menus[0].label).not.toBe('File');
+
+      setLanguage('ru');
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(specs.length).toBe(3);
+      expect(specs[2].menus[0].label).not.toBe('File');
+    } finally {
+      setLanguage('en');
+      vi.useRealTimers();
+    }
   });
 });

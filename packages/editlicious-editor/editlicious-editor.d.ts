@@ -225,7 +225,7 @@ export interface EditliciousEditorElement extends HTMLElement {
   overview: boolean;
   mathHints: boolean;
   wordSuggest: boolean;
-  uiLanguage: 'auto' | 'en' | 'de';
+  uiLanguage: 'auto' | 'system' | 'en' | 'de' | 'fr' | 'es' | 'pl' | 'ru';
   /**
    * Suggestions from the page (property only). Asked on Ctrl+Space, at its `triggerCharacters`
    * and – with `wordSuggest` – while typing (from two characters of a word). It never blocks

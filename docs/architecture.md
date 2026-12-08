@@ -1,182 +1,199 @@
-# Architektur – editlicious
+**English** · [Deutsch](de/architecture.md) · [Français](fr/architecture.md) · [Español](es/architecture.md) · [Polski](pl/architecture.md) · [Русский](ru/architecture.md)
 
-> Entscheidungen, Verträge und Abhängigkeiten. Details je Feature in den Design-Dokumenten unter `prompts/done/`.
+# Architecture – editlicious
 
-## Überblick
+> Decisions, contracts and dependencies. Per-feature details live in the design documents under `prompts/done/`.
+
+## Overview
 
 ```
-┌──────────── WebView (Angular 22, zoneless) ────────────┐ Befehle ┌──────────── Rust (Tauri 2) ─────────────┐
-│ Eingaben → Befehle (Keymap, Maus in Zellen, IME)       │ ──────► │ commands.rs (dünn, async)                │
-│ zeichnet Frames: sichtbare Zeilen/Spaltenfenster,      │ ◄────── │ ed-core: Sitzung (Cursor, Auswahl,       │
-│ Carets, Auswahl; core/*Api = einzige Brücke (call.ts)  │  Frames │ Scroll), document (Rope, Encoding, Undo) │
-└────────────────────────────────────────────────────────┘         └──────────────────────────────────────────┘
+┌──────────── WebView (Angular 22, zoneless) ────────────┐ Commands ┌──────────── Rust (Tauri 2) ─────────────┐
+│ Input → commands (keymap, mouse to cells, IME)         │ ───────► │ commands.rs (thin, async)                │
+│ draws frames: visible line/column viewport,            │ ◄─────── │ ed-core: session (caret, selection,      │
+│ carets, selection; core/*Api = sole bridge (call.ts)   │  Frames  │ scroll), document (rope, encoding, undo) │
+└────────────────────────────────────────────────────────┘          └──────────────────────────────────────────┘
 ```
 
-## Entscheidungen
+## Decisions
 
-| Nr. | Entscheidung | Begründung |
+| No. | Decision | Rationale |
 |---|---|---|
-| A1 | Tauri 2 + Angular 22 (zoneless, Signals, OnPush) + Rust wie comic-commander/files-and-folders | Auftrag (000-start), gemeinsame Bausteine |
-| A2 | Rust ist die Editor-Engine (Crate `ed-core`), die UI rendert nur Frames | Marc 26.10.2026; große Dateien: IPC-Last unabhängig von der Dateigröße; eine Quelle der Wahrheit, alles in Rust testbar (002 E13) |
-| A3 | Eigene Editor-Ansicht statt CodeMirror/Monaco | beide halten den ganzen Text im JS-Heap und kommen mit Zeilen von Millionen Zeichen nicht zurecht (Prompt 003) |
-| A5 | Angular 22 für die UI, Engine nativ – WebAssembly nur für die Webseiten-Demo | WASM im WebView müsste Dateien über die Brücke kopieren, 4-GB-Limit, keine Threads; Rust-UI-Frameworks verlören die Wiederverwendung aus den Schwesterprojekten (26.10.2026) |
-| A6 | Aufnahmen speichern Engine-Befehle (Klicks als Auswahl), Abspielen läuft in Rust auf einer deterministischen Zeitachse und schickt Frames über einen Channel | fensterunabhängig, wiederholbar (Seed), dieselbe Zeitachse für MCP (016) und Video (017); eine Abspielung = ein Undo-Schritt (015) |
-| A7 | KI-Steuerung über ein eigenes MCP-Sidecar (`ed-mcp`, stdio) mit Brücke zur laufenden App über 127.0.0.1 + Zufalls-Token; eigene MCP-Schicht statt `rmcp` | keine Tokio-/Makro-Abhängigkeit, ~800 KB Programm, auf allen drei Systemen nur Standardbibliothek; die App bleibt die eine Wahrheit (016) |
-| A8 | Video-Export kopflos in Rust (`ed-video`: Engine-Frames + eigener Rasterizer) statt Aufnahme der WebView | CLI/CI-fähig, deterministisch (Hash-Test), beliebige Größe ohne Fenster; die Farben kommen aus `src/styles.css` (zur Bauzeit gelesen), das Layout folgt der Editor-Ansicht; Kodieren über ein externes `ffmpeg` (Lizenz/Größe), sonst PNG-Folge (017) |
-| A9 | Rechnen am Caret mit eigenem Parser in `ed-core` (`math.rs`, `editor/hints.rs`) statt `meval`/`evalexpr`/`fasteval` | die Crates kennen weder Dezimalkomma, `0x`/`0b`/`_`, implizites Mal, `×÷−`, `fac`/Γ und `convert` der Vorlage noch Längen-/Tiefengrenzen, und sie liefern keinen aufgeräumten Ausdruck für den Hinweis; ~600 Zeilen, WASM-fähig, Fuzz-Test ohne `proptest` (eigener Zufall aus `playback::Rng`) (020) |
-| A10 | Wort-Vervollständigung in `ed-core` (`editor/complete.rs`) mit handgepflegten Wortlisten je Sprache (`core/lexicon/*.txt`, `include_str!`) | Wörter aus einem begrenzten Fenster um den Caret (≤ 20 000 Zeilen / 400 000 Zeichen) – konstante Kosten bei jeder Dateigröße, nur ≤ 12 Einträge über die IPC; Schlüsselwörter aus den syntect-Grammatiken zu lesen scheitert an deren Regexen; keine neue Abhängigkeit, läuft auch in der WASM-Demo; eigene Listen des Nutzers liest die App (`user_words.rs`) und reicht sie an die Engine (023) |
-| A11 | Zusätzlich (A5 erweitert, 31.10.2026): einbettbare Komponente `<ed-editor>` / `<editlicious-editor>` aus derselben Angular-UI und `ed-wasm` | eine UI-Codebasis; die Desktop-App bleibt nativ. Engine im Web Worker (große Texte blockieren die Seite nie), Shadow DOM je Instanz, Farben aus `src/styles.css` generiert (`host-theme.css`), Tastatur nur am eigenen Shadow Root (025) |
-| A4 | Dev-Server-Port 1440 | comic-commander nutzt 1430, files-and-folders 1420 – alle drei parallel startbar |
+| A1 | Tauri 2 + Angular 22 (zoneless, Signals, OnPush) + Rust like comic-commander/files-and-folders | Mandate (000-start), shared building blocks |
+| A2 | Rust is the editor engine (crate `ed-core`); the UI only renders frames | Marc 2026-10-26; huge files: IPC cost independent of file size; single source of truth, everything testable in Rust (002 E13) |
+| A3 | Custom editor view instead of CodeMirror/Monaco | Both keep the entire text in the JS heap and break down on lines with millions of characters (prompt 003) |
+| A5 | Angular 22 for the UI, native engine – WebAssembly only for the website demo | WASM in the WebView would have to copy files across the bridge, 4 GB limit, no threads; Rust UI frameworks would give up reuse across the sister projects (2026-10-26) |
+| A6 | Recordings store engine commands (clicks as selections); playback runs in Rust on a deterministic timeline and streams frames over a channel | Window-independent, repeatable (seed), same timeline for MCP (016) and video (017); one playback = one undo step (015) |
+| A7 | AI control via a dedicated MCP sidecar (`ed-mcp`, stdio) bridging to the running app over 127.0.0.1 + random token; custom MCP layer instead of `rmcp` | No Tokio/macro dependency, ~800 KB binary, standard library only across all three OSes; the app remains the single source of truth (016) |
+| A8 | Headless video export in Rust (`ed-video`: engine frames + custom rasterizer) instead of capturing the WebView | CLI/CI-ready, deterministic (hash test), arbitrary resolution without a window; colours come from `src/styles.css` (read at build time), layout follows the editor view; encoding via external `ffmpeg` (licence/size), otherwise PNG sequence (017) |
+| A9 | Inline arithmetic at the caret with a custom parser in `ed-core` (`math.rs`, `editor/hints.rs`) instead of `meval`/`evalexpr`/`fasteval` | Those crates lack decimal commas, `0x`/`0b`/`_`, implicit multiplication, `×÷−`, `fac`/Γ and `convert` from the original editor as well as length/depth limits, and do not return a cleaned-up expression for the hint; ~600 lines, WASM-capable, fuzz-tested without `proptest` (own RNG from `playback::Rng`) (020) |
+| A10 | Word completion in `ed-core` (`editor/complete.rs`) with hand-curated per-language word lists (`core/lexicon/*.txt`, `include_str!`) | Words from a bounded window around the caret (≤ 20,000 lines / 400,000 chars) – constant cost at any file size, at most 12 entries over IPC; extracting keywords from syntect grammars fails on their regexes; no new dependency, also runs in the WASM demo; user-defined lists are read by the app (`user_words.rs`) and passed to the engine (023) |
+| A11 | Addition (extending A5, 2026-10-31): embeddable component `<ed-editor>` / `<editlicious-editor>` from the same Angular UI and `ed-wasm` | Single UI codebase; desktop app stays native. Engine runs in a Web Worker (large texts never block the page), Shadow DOM per instance, colours generated from `src/styles.css` (`host-theme.css`), keyboard bound only to its own shadow root (025) |
+| A4 | Dev server port 1440 | comic-commander uses 1430, files-and-folders uses 1420 – all three can run side by side |
 
 ## Commands
 
-| Command | Zweck | Prompt |
+| Command | Purpose | Prompt |
 |---|---|---|
-| `get_app_info` | Name, Version, OS, Architektur | 001 |
-| `open_document(path, loadId, onEvent)` / `cancel_load(loadId)` | Datei laden in eine neue Editor-Sitzung (gestreamt, Fortschritt, Abbruch) | 002/003 |
-| `new_document(lineEnding?)` / `close_document(id)` / `document_info(id)` | Sitzungen verwalten | 002/003 |
-| `editor_command(id, cmd) -> Frame` | **jede** Editor-Aktion (Bewegen, Tippen, Maus, Scrollen, Undo, Zwischenablage); Antwort = zu zeichnender Frame | 003 |
-| `save_document(id, req)` | atomar speichern, Speichern unter, mit Encoding | 002 |
-| `startup_paths` | Dateien der Kommandozeile | 003 |
-| `reload_document(id, encoding?)` / `disk_state(id)` | Änderungen von außen erkennen und neu laden | 004 |
-| `pick_open_files(near)` / `pick_save_path(name, near)` | native Dateidialoge (nur Rust-API) | 004 |
-| `open_path_start(near)` / `resolve_open_path(input, near)` / `complete_open_path(input, near)` | „Pfad öffnen …“: Startordner, getippten Pfad prüfen (`~`, Anführungszeichen, `file://`, relativ), Ordnereinträge zur Ergänzung (`path_input.rs`) | 024 |
-| `read_clipboard_text()` / `write_clipboard_text(text)` | Zwischenablage für die kleinen Textfelder (Suche, „Pfad öffnen …“), weil das native macOS-Menü ⌘C/⌘X/⌘V vor der WebView abfängt; höchstens 1 MiB | 024 |
+| `get_app_info` | Name, version, OS, architecture | 001 |
+| `open_document(path, loadId, onEvent)` / `cancel_load(loadId)` | Load a file into a new editor session (streamed, progress, cancellable) | 002/003 |
+| `new_document(lineEnding?)` / `close_document(id)` / `document_info(id)` | Manage sessions | 002/003 |
+| `editor_command(id, cmd) -> Frame` | **Every** editor action (movement, typing, mouse, scrolling, undo, clipboard); response = frame to render | 003 |
+| `save_document(id, req)` | Atomic save, save as, with encoding | 002 |
+| `startup_paths` | Files passed on the command line | 003 |
+| `reload_document(id, encoding?)` / `disk_state(id)` | Detect external changes and reload | 004 |
+| `pick_open_files(near)` / `pick_save_path(name, near)` | Native file dialogs (Rust API only) | 004 |
+| `open_path_start(near)` / `resolve_open_path(input, near)` / `complete_open_path(input, near)` | “Open Path…”: start folder, validate typed path (`~`, quotes, `file://`, relative), directory entries for completion (`path_input.rs`) | 024 |
+| `read_clipboard_text()` / `write_clipboard_text(text)` | Clipboard for small inputs (find bar, “Open Path…”), because the native macOS menu intercepts ⌘C/⌘X/⌘V before the WebView; at most 1 MiB | 024 |
 | `load_session` / `save_session` | `session.json` | 004 |
-| `set_title` / `take_over_close` / `quit_app`, Ereignis `close-requested` | Fenster, Beenden mit Frage | 004 |
-| `count_matches(id, query)` | Treffer zählen auf einem Schnappschuss (abbrechbar) | 006 |
-| `list_languages` | Sprachen der Hervorhebung | 008 |
-| `overview(id, buckets)` | Treffer/Marker je Abschnitt für die Scrollleiste (Schnappschuss, abbrechbar) | 010 |
-| `list_encodings` | wählbare Zeichenkodierungen | 010 |
-| `toggle_fullscreen` | Vollbild | 005 |
-| `set_app_menu(spec)`, Ereignis `menu-action` | natives Menü (macOS) | 005 |
+| `set_title` / `take_over_close` / `quit_app`, event `close-requested` | Window, quit with confirmation | 004 |
+| `count_matches(id, query)` | Count search matches on a snapshot (cancellable) | 006 |
+| `list_languages` | Syntax highlighting languages | 008 |
+| `overview(id, buckets)` | Match/marker counts per bucket for the scrollbar (snapshot, cancellable) | 010 |
+| `list_encodings` | Selectable character encodings | 010 |
+| `toggle_fullscreen` | Fullscreen mode | 005 |
+| `set_app_menu(spec)`, event `menu-action` | Native menu (macOS) | 005 |
 | `load_keymap_overrides` | `keymap.json` | 005 |
-| `load_settings` / `save_settings(settings)` | `settings.json` (nachsichtig laden, Werte begrenzen, atomar schreiben) | 009 |
-| `start_recording(id)` / `stop_recording(id)` / `save_recording(id, path, script)` | Befehle aufzeichnen, als `*.edrec.jsonl` oder `*.edscript` speichern | 015 |
-| `mcp_enable(enabled)` / `mcp_info` / `mcp_set_actions(actions)` / `mcp_set_active(id)` / `mcp_disconnect`, Ereignisse `mcp-opened`, `mcp-activate`, `mcp-changed`, `mcp-action`, `mcp-recording`, `mcp-playback`, `mcp-status` | KI-Steuerung: Brücke an/aus, Werkzeuge kennen Aktionen und aktives Dokument, die UI führt aus, was die KI verlangt | 016 |
-| `export_video(id, source, options, onEvent)` / `cancel_export` | Aufnahme/Skript als Video (ffmpeg) oder PNG-Folge rendern, Fortschritt über Channel, abbrechbar; dasselbe ohne App: `editlicious render …` | 017 |
-| `count_marker(id)` | wie oft das markierte Wort am Cursor vorkommt (Schnappschuss, abbrechbar) | 019 |
-| `check_playback(id, source)` / `play(id, source, tempo, onEvent)` / `playback_control(id, action)` | Aufnahme oder Skript prüfen und abspielen (Frames/Fortschritt über Channel, anhalten, Schritt, Stopp); während der Wiedergabe lehnt `editor_command` Bearbeitungen ab (`playback_running`) | 015 |
+| `load_settings` / `save_settings(settings)` | `settings.json` (forgiving load, clamp values, atomic write) | 009 |
+| `start_recording(id)` / `stop_recording(id)` / `save_recording(id, path, script)` | Record commands, save as `*.edrec.jsonl` or `*.edscript` | 015 |
+| `mcp_enable(enabled)` / `mcp_info` / `mcp_set_actions(actions)` / `mcp_set_active(id)` / `mcp_disconnect`, events `mcp-opened`, `mcp-activate`, `mcp-changed`, `mcp-action`, `mcp-recording`, `mcp-playback`, `mcp-status` | AI control: bridge on/off, tools know actions and active document, UI carries out what the AI requests | 016 |
+| `export_video(id, source, options, onEvent)` / `cancel_export` | Render recording/script as video (ffmpeg) or PNG sequence, progress over channel, cancellable; same without the app: `editlicious render …` | 017 |
+| `count_marker(id)` | How often the marked word at the cursor occurs (snapshot, cancellable) | 019 |
+| `check_playback(id, source)` / `play(id, source, tempo, onEvent)` / `playback_control(id, action)` | Validate and play back a recording or script (frames/progress over channel, pause, step, stop); during playback `editor_command` rejects edits (`playback_running`) | 015 |
 
-## Abhängigkeiten
+## Dependencies
 
-| Paket | Wofür | Prompt |
+| Package | Purpose | Prompt |
 |---|---|---|
-| `tauri`, `tauri-plugin-dialog` | App-Rahmen; native Datei-Dialoge nur über die Rust-API | 001 |
-| `serde`, `serde_json` | DTOs, Konfiguration | 001 |
-| `tempfile` (dev) | Dateisystem-Tests | 001 |
-| `ropey` 1.6 (`cr_lines`, `simd`) | Rope für den Text, O(log n) für Zeilen/Zeichen | 002 |
-| `encoding_rs` | Dekodieren/Kodieren aller Encodings des Encoding Standard | 002 |
-| `chardetng` | Encoding-Erkennung für Nicht-UTF-8-Dateien (Nachfolger von universalchardet der alten Version) | 002 |
-| `memchr` | schnelles Zählen der Zeilenenden, NUL-Erkennung | 002 |
-| `unicode-width`, `unicode-segmentation` | Zellen je Zeichen (breit/kombinierend), Graphem-Grenzen für Cursor-Schritte | 003 |
-| `regex` | Suchen/Ersetzen mit linearer Laufzeit | 006 |
-| `syntect` (Oniguruma; `fancy` für WASM) | Syntax-Hervorhebung mit Sublime/TextMate-Grammatiken | 008 |
-| `arboard` (nur Text, Wayland) | System-Zwischenablage aus Rust – große Auswahlen gehen nicht über die IPC | 003 |
-| `fontdue` 0.9 | Glyphen in reinem Rust rastern – deterministisch, ohne System-Schriftbibliothek (Video-Export) | 017 |
-| `png` 0.18 | PNG-Einzelbilder und Golden-Images des Video-Exports | 017 |
-| JetBrains Mono 2.304 (OFL-1.1, Schrift im Programm) | feste Schrift des Video-Exports (Ersatzschriften nur ausdrücklich) | 017 |
-| `ed-mcp` (eigener Crate, nur `serde`/`serde_json`) | MCP-Sidecar `editlicious-mcp` und Brücken-Nachrichten | 016 |
+| `tauri`, `tauri-plugin-dialog` | App shell; native file dialogs via Rust API only | 001 |
+| `serde`, `serde_json` | DTOs, configuration | 001 |
+| `tempfile` (dev) | Filesystem tests | 001 |
+| `ropey` 1.6 (`cr_lines`, `simd`) | Rope for document text, O(log n) for lines/characters | 002 |
+| `encoding_rs` | Decoding/encoding all Encoding Standard character sets | 002 |
+| `chardetng` | Encoding detection for non-UTF-8 files (successor to universalchardet from the old version) | 002 |
+| `memchr` | Fast line-ending counting, NUL detection | 002 |
+| `unicode-width`, `unicode-segmentation` | Cells per character (wide/combining), grapheme boundaries for cursor steps | 003 |
+| `regex` | Linear-time find/replace | 006 |
+| `syntect` (Oniguruma; `fancy` for WASM) | Syntax highlighting with Sublime/TextMate grammars | 008 |
+| `arboard` (text only, Wayland) | System clipboard from Rust – large selections never cross IPC | 003 |
+| `fontdue` 0.9 | Pure-Rust glyph rasterization – deterministic, no system font library (video export) | 017 |
+| `png` 0.18 | PNG frames and golden images for video export | 017 |
+| JetBrains Mono 2.304 (OFL-1.1, bundled font) | Fixed font for video export (fallback fonts only when explicitly requested) | 017 |
+| `ed-mcp` (in-repo crate, only `serde`/`serde_json`) | MCP sidecar `editlicious-mcp` and bridge messages | 016 |
 | `@angular/*`, `@tauri-apps/api`, `rxjs`, `tslib` | Frontend | 001 |
-| `@angular/elements` (MIT, gleiche Version wie Angular) | macht die Editor-Komponente zum Custom Element `<editlicious-editor>` (Attribute ↔ Inputs, Events); nur im Bundle `pnpm build:element`, nicht in der App | 025 |
+| `@angular/elements` (MIT, same version as Angular) | Exposes the editor component as custom element `<editlicious-editor>` (attributes ↔ inputs, events); only in the `pnpm build:element` bundle, not in the desktop app | 025 |
 
-## Messwerte
+## Benchmarks
 
-Release-Build im Linux-Container (26.10.2026), Details in `prompts/done/002-dokumentmodell.design.md`:
-100-MB-Datei mit 1,3 Mio. Zeilen öffnen 191 ms · Ansicht am Ende 0,07 ms · Fenster in 10-Mio.-Zeichen-Zeile
-0,007 ms · 100 Tastenanschläge am Ende dieser Zeile 0,37 ms.
-Suche (006): Treffer am Ende von 100 MB 30 ms · 1,4 Mio. Treffer zählen 0,44 s.
-Hervorhebung (008): Taste mit Hervorhebung ~5 ms in 100 000 Zeilen Rust, weite Sprünge sofort (ungefähr) und
-nach dem Hintergrund-Aufholen exakt.
+Release build in a Linux container (2026-10-26), details in `prompts/done/002-dokumentmodell.design.md`:
+Open 100 MB file with 1.3M lines: 191 ms · viewport at the end: 0.07 ms · viewport in a 10M-character line:
+0.007 ms · 100 keystrokes at the end of that line: 0.37 ms.
+Find (006): match at the end of 100 MB: 30 ms · count 1.4M matches: 0.44 s.
+Highlighting (008): keystroke with highlighting ~5 ms in 100,000 lines of Rust; long jumps immediate (approximate) and
+exact after background catch-up.
 
-### Große Dateien (013)
+### Huge files (013)
 
 `cargo test -p ed-core --release -- --ignored --nocapture --test-threads 1 measure_013` (`src-tauri/core/src/measure.rs`,
-Größe über `ED_MEASURE_MB`), Linux-Container mit 2 Kernen, 7 GB RAM, über die Befehle der Sitzung wie in der App:
+size via `ED_MEASURE_MB`), Linux container with 2 cores, 7 GB RAM, driven via session commands just like the app:
 
-| Schritt | 1 GB, 10 Mio. Zeilen |
+| Step | 1 GB, 10M lines |
 |---|---|
-| Öffnen (lesen, dekodieren, Rope) | 1,6 s · Speicher 0,95 GB |
-| erster Frame / Sprung ans Ende / Gehe zu Zeile 5 Mio. | 0,3 ms / 5 ms / 6 ms |
-| Tippen in der Mitte (mit Log-Hervorhebung / ohne) | 4,5 ms / 0,2 ms je Taste |
-| Weitersuchen / 10 000 Treffer zählen | 0,8 ms / 0,3 s |
-| Alle ersetzen (10 000) / rückgängig | 0,4 s / 17 ms |
-| Speichern (atomar) | 1,5 s |
-| Zeilenenden → CRLF / rückgängig | 3,5 s / 2,5 s (Spitze 2× Dateigröße) |
-| 2 Mio. Zeilen (200 MB) sortieren / rückgängig | 1,3 s / 0,4 s |
+| Open (read, decode, rope) | 1.6 s · memory 0.95 GB |
+| First frame / jump to end / go to line 5M | 0.3 ms / 5 ms / 6 ms |
+| Type in the middle (with log highlighting / without) | 4.5 ms / 0.2 ms per key |
+| Find next / count 10,000 matches | 0.8 ms / 0.3 s |
+| Replace all (10,000) / undo | 0.4 s / 17 ms |
+| Save (atomic) | 1.5 s |
+| Line endings → CRLF / undo | 3.5 s / 2.5 s (peak 2× file size) |
+| Sort 2M lines (200 MB) / undo | 1.3 s / 0.4 s |
 
-| Schritt | eine 100-MB-Zeile | 1 Mio. Zeilen LF/CRLF/CR gemischt |
+| Step | Single 100 MB line | 1M lines mixed LF/CRLF/CR |
 |---|---|---|
-| Öffnen | 90 ms | 41 ms |
-| Ende der Zeile / 100 Tasten dort | < 0,1 ms / 1,2 ms | – |
-| Rückwärts suchen über 100 MB | 110 ms | – |
-| alle Zeilenenden → LF | – | 105 ms |
-| Speichern | 134 ms | 45 ms |
+| Open | 90 ms | 41 ms |
+| End of line / 100 keystrokes there | < 0.1 ms / 1.2 ms | – |
+| Backward search across 100 MB | 110 ms | – |
+| All line endings → LF | – | 105 ms |
+| Save | 134 ms | 45 ms |
 
-**Grenzen** (013): Dateien bis 4 GB (`MAX_FILE_BYTES`), Speicherbedarf ≈ Dateigröße (Rope) + Undo; keine
-Zwangswarnung, die App bleibt bei 1 GB flüssig. Sortieren höchstens 512 MB an Zeilen (`MAX_SORT_BYTES`, braucht
-etwa das Vierfache), „Als HTML kopieren“ 20 000 Zeilen, Kopieren/Ausschneiden 64 MB (`MAX_TEXT_BYTES`), Undo
-10 000 Schritte bzw. 256 MB (ein einzelner größerer Schritt bleibt). Ansicht höchstens 2 000 Reihen × 4 000 Zellen,
-ein Scrollschritt höchstens 100 000 Reihen. Keine Geräte/Pipes. Behobene Engpässe: Zeilenenden-Undo als 1 Byte je
-Umbruch statt Millionen Änderungen; Edits ab 50 000 Änderungen bauen die Rope neu, darunter in place (Speicher
-flach); Sortieren ohne String je Zeile, natürlicher Vergleich ohne Allokation; Suche mit `find_iter` statt
-`find_at` je Zeichen (Muster mit leeren Treffern); Einfügen normalisiert byteweise.
+**Limits** (013): Files up to 4 GB (`MAX_FILE_BYTES`), memory ≈ file size (rope) + undo; no forced warning, the app
+stays fluid at 1 GB. Sorting at most 512 MB of lines (`MAX_SORT_BYTES`, requires roughly 4× during sort), “Copy as
+HTML” 20,000 lines, copy/cut 64 MB (`MAX_TEXT_BYTES`), undo 10,000 steps or 256 MB (a single larger step is retained).
+Viewport at most 2,000 rows × 4,000 cells, single scroll step at most 100,000 rows. No device files/pipes. Resolved
+bottlenecks: line-ending undo stored as 1 byte per break instead of millions of edits; edits with ≥ 50,000 changes
+rebuild the rope while smaller ones mutate in place (flat memory); sorting without a `String` per line, natural
+comparison without allocation; search via `find_iter` instead of `find_at` per character (patterns with empty matches);
+paste normalises byte-wise.
 
-## WebAssembly-Demo (011)
+## WebAssembly demo (011)
 
-`src-tauri/wasm` (Crate `ed-wasm`, nicht im Workspace, eigene `Cargo.lock`) bindet `ed-core` mit Feature `fancy`
-per `wasm-bindgen` an (`Editor.command(json) → frame json`). Abhängigkeiten: `wasm-bindgen` (Bindung),
-`web-time` in `ed-core` (`Instant`, das es auf wasm32 sonst nicht gibt; nativ = std). Gebaut vom Workflow
-„Site demo“, der `site/demo/pkg` zurück auf `main` committet (im Container fehlt das wasm32-Ziel).
+`src-tauri/wasm` (crate `ed-wasm`, outside the workspace, own `Cargo.lock`) binds `ed-core` with feature `fancy` via
+`wasm-bindgen` (`Editor.command(json) → frame json`). Dependencies: `wasm-bindgen` (bindings), `web-time` in `ed-core`
+(`Instant`, otherwise unavailable on wasm32; native = std). Built by the “Site demo” workflow, which commits
+`site/demo/pkg` back to `main` (the container lacks the wasm32 target).
 
-## Einbettbare Komponente (025)
+## Embeddable component (025)
 
-`src/app/embed/`: Fassade `EditliciousEditor` (`<ed-editor>`, Shadow DOM) um `EditorView`/`StatusBar`, je Instanz
-eigene `ActionService`, `KeyboardDispatcher` (am Shadow Root, ohne Kontextmenü-Sperre), `FindStore`,
-`DialogService`/`PickService` und `EmbeddedSettings` (statt `SettingsStore`, nichts auf `<html>`).
-`WasmEditorApi` spricht den Engine-Worker (`engine.worker.ts` → `engine-host.ts`) an; alle Instanzen teilen ein
-WASM-Modul (`initEditlicious`). `src/element.ts` registriert `<editlicious-editor>` (`@angular/elements`, zoneless).
-Bauen: `pnpm build:element` → `dist/element/editlicious-editor/` und `site/embed/lib/` (Beispielseite
-`site/embed/`). Prüfen: `node scripts/embed-e2e.mjs` (Playwright, falls vorhanden). Größen 10.11.2026 (nach
-026–030, ohne `wasm-opt`): `editlicious-editor.js` 347 KB (105 KB gzip), Worker 2 KB, `ed_wasm.js` 25 KB,
-`ed_wasm_bg.wasm` 3,7 MB (1,2 MB gzip).
-`dist/element/editlicious-editor/` ist zugleich das npm-Paket `editlicious-editor` (Vorlagen für `package.json`,
-Typen und README in `packages/editlicious-editor/`; veröffentlicht wird nur auf Anweisung). `playScript()` spielt
-Tipp-Skripte auf der eigenen Sitzung ab (`scriptSteps` aus `ed-wasm`, 025 E13).
+`src/app/embed/`: facade `EditliciousEditor` (`<ed-editor>`, Shadow DOM) around `EditorView`/`StatusBar`, with
+per-instance `ActionService`, `KeyboardDispatcher` (on the shadow root, without blocking the context menu), `FindStore`,
+`DialogService`/`PickService` and `EmbeddedSettings` (instead of `SettingsStore`, nothing on `<html>`; UI language is
+controlled by `ui-language` via `useLanguage()`).
+`WasmEditorApi` talks to the engine worker (`engine.worker.ts` → `engine-host.ts`); all instances share one WASM
+module (`initEditlicious`). `src/element.ts` registers `<editlicious-editor>` (`@angular/elements`, zoneless).
+Build: `pnpm build:element` → `dist/element/editlicious-editor/` and `site/embed/lib/` (demo page `site/embed/`).
+Verify: `node scripts/embed-e2e.mjs` (Playwright, if installed). Sizes 2026-11-10 (after 026–030, without `wasm-opt`):
+`editlicious-editor.js` 347 KB (105 KB gzip), worker 2 KB, `ed_wasm.js` 25 KB, `ed_wasm_bg.wasm` 3.7 MB (1.2 MB gzip).
+`dist/element/editlicious-editor/` is also the npm package `editlicious-editor` (templates for `package.json`, types
+and [README](../packages/editlicious-editor/README.md) in `packages/editlicious-editor/`; published only on explicit
+instruction). `playScript()` runs typing scripts on its own session (`scriptSteps` from `ed-wasm`, 025 E13).
 
-**Farben von außen (026):** Der öffentliche Farbvertrag sind die Tokens `--ed-*`, `--syn-*`, `--color-*`,
-`--shadow-popup` des ersten Blocks von `src/styles.css` – am Element gesetzt gewinnen sie über das `scheme`
-(README des Pakets, Tabelle „Colour variables“; `scripts/theme-vars.test.mjs` hält README, Tokens und
-Komponenten-CSS zusammen: keine feste Farbe außerhalb von `styles.css`). `scheme="none"` (nur Fassade, nicht in
-`SCHEMES`) leitet alle Schema-Tokens aus `--ed-bg`/`--ed-text` ab (`editlicious-editor.css`), `color-scheme` wählt
-Hell/Dunkel der Systemfarben.
+**External colours (026):** The public colour contract consists of the tokens `--ed-*`, `--syn-*`, `--color-*`,
+`--shadow-popup` from the first block of `src/styles.css` – set on the element, they override the chosen `scheme`
+([package README](../packages/editlicious-editor/README.md), table “Colour variables”; `scripts/theme-vars.test.mjs`
+keeps README, tokens and component CSS in sync: no hard-coded colour outside `styles.css`). `scheme="none"` (facade
+only, not in `SCHEMES`) derives all scheme tokens from `--ed-bg`/`--ed-text` (`editlicious-editor.css`);
+`color-scheme` selects light/dark system colours.
 
-**Auswahl und Bereiche (027):** `getSelection()/getSelections()/getRange()` lesen über `Session::selections()` und
-`range_text()` (Rope-Slice, nichts proportional zur Dateigröße; 64-MB-Grenze). `replaceRange()` ist der
-Engine-Befehl `replaceRange` (ein Undo-Schritt, gleicher Text = keine Änderung, Cursor bleiben im Text).
-Positionen der Seite: `{ line, ch }` 1-basiert, `ch` in Unicode-Codepunkten (README „Positions“).
+**Selections and ranges (027):** `getSelection()/getSelections()/getRange()` read via `Session::selections()` and
+`range_text()` (rope slice, never proportional to document size; 64 MB limit). `replaceRange()` maps to engine command
+`replaceRange` (one undo step, identical text = no-op, carets stay in bounds). Page positions: `{ line, ch }` 1-based,
+`ch` in Unicode code points (README “Positions”).
 
-**Ansicht nach Änderungen, Zeilenkommentar (031):** `clamp_scroll` bestimmt `max_width` nach jeder Textänderung
-(Revision) neu aus den Zeilen im Blick – Kosten folgen der Ansicht, nie dem Dokument; der Cursor hält die Ansicht
-nur so weit rechts, wie es braucht, ihn zu zeigen. `editor/comment.rs`: Befehl `toggleComment` (ein Undo-Schritt,
-Zeichen in einer Spalte) mit eigener Tabelle der Kommentarzeichen je Grammatik (syntects Metadaten sind nicht im
-geladenen Satz); `setLineComment` bzw. die Eigenschaft `lineComment` geben das Zeichen von außen vor. Sprachen ohne
-Zeilenkommentar: Notiz `no_line_comment`, keine Änderung.
+**Viewport after edits, line comments (031):** `clamp_scroll` recalculates `max_width` after every text change
+(revision) from the visible lines – cost follows the viewport, never the document; the caret keeps the viewport only as
+far right as needed to show it. `editor/comment.rs`: command `toggleComment` (one undo step, marker aligned in one
+column) with its own table of line-comment markers per grammar (syntect's metadata is not in the loaded set);
+`setLineComment` and property `lineComment` override the marker from outside. Languages without line comments: notice
+`no_line_comment`, no change.
 
-**Snippets (030):** `ed-core` `editor/snippet.rs` (Parser `$1`, `${1:…}`, `$0`, `$NAME`; Platzhalter-Modus in der
-Sitzung: Tab/Shift+Tab springen, gleiche Nummer = Mehrfach-Cursor) und `editor/track.rs`: Positionen wandern über
-das Änderungsprotokoll des Dokuments (`track_edits`/`take_edits`, nur aktiv, solange jemand folgt). Befehl
+**Snippets (030):** `ed-core` `editor/snippet.rs` (parser `$1`, `${1:…}`, `$0`, `$NAME`; placeholder mode in the
+session: Tab/Shift+Tab jump between stops, identical number = multi-caret) and `editor/track.rs`: positions move along
+via the document's edit log (`track_edits`/`take_edits`, active only while something tracks it). Command
 `insertSnippet`, `Frame.snippet`.
 
-**Vervollständigung von außen (028):** `ProviderCompletion` (Fassade, je Instanz) fragt den Anbieter der Seite,
-filtert und fügt ein; die Ansicht zeichnet das in ihrer Vorschlagsliste über die Schnittstelle
-`ExternalCompletion` (`EDITOR_COMPLETION`, in der App `null`). Die Engine liefert nur den Kontext am Cursor
-(`completion_context`) – die Einträge der Seite überqueren die Engine-Grenze nie. Jede Text-/Caret-Änderung macht
-laufende Antworten wertlos (`seq` + `AbortSignal`).
+**External completion (028):** `ProviderCompletion` (facade, per instance) queries the page's provider, filters and
+inserts; the view renders entries in its suggestion list via interface `ExternalCompletion` (`EDITOR_COMPLETION`,
+`null` in the desktop app). The engine only supplies the cursor context (`completion_context`) – page entries never
+cross the engine boundary. Any text/caret change invalidates in-flight responses (`seq` + `AbortSignal`).
 
-**Markierungen von außen (029):** `ed-core` `editor/deco.rs` – Bereiche je Besitzer als sortierte Zeichen-Offsets,
-die über das Änderungsprotokoll mitwandern; der Frame trägt nur die sichtbaren (`Frame.decos`, `FrameLine.decos`).
-Befehle `setDecorations`/`clearDecorations`/`decorationStep` (die Web Component nennt sie `setMarkers` …; die
-Wort-Marker aus 007/019 behalten ihre Befehle). Gezeichnet mit CSS (Wellenlinie über `text-decoration`, Tönung über
-`color-mix`), Farben `--ed-mark-*`. 100 000 Markierungen: +0,5 ms je Tastendruck, Scrollen unverändert.
+**External markers (029):** `ed-core` `editor/deco.rs` – ranges per owner as sorted character offsets that track edits
+via the edit log; the frame only carries visible ones (`Frame.decos`, `FrameLine.decos`). Commands
+`setDecorations`/`clearDecorations`/`decorationStep` (exposed on the web component as `setMarkers` …; word markers from
+007/019 keep their own commands). Drawn with CSS (wavy underline via `text-decoration`, tint via `color-mix`), colours
+`--ed-mark-*`. 100,000 markers: +0.5 ms per keystroke, scrolling unchanged.
 
+## Internationalisation (i18n)
+
+Runtime i18n without an external library (`src/app/core/i18n/i18n.ts`): English (`en`) is the source, alongside five
+translations – six UI languages in total (`en`, `de`, `fr`, `es`, `pl`, `ru`) plus automatic detection via
+`auto`/`system` (`systemLanguage()` inspects `navigator.languages` / `navigator.language` and falls back to `en`).
+
+- **Reactive catalogs:** `translatable()` returns an ES Proxy over the English catalog that reads the `language` signal
+  on every access – switching languages takes effect without a reload; `phrasebook()` handles flat label maps. `locale`
+  (`localeFor()`) and `plural()` use `Intl` while preserving the system region where supported. Completeness and
+  placeholders across all catalogs are checked by `catalogs.spec.ts` and `i18n.spec.ts`.
+- **Desktop app:** `SettingsStore` applies `settings.language` (`auto`, `system`, `en`, `de`, `fr`, `es`, `pl`, `ru`,
+  default `auto`; sanitised in `src-tauri/src/settings.rs`) via `setLanguage()` – updates both the signal and
+  `<html lang>`.
+- **Embedded mode:** `<ed-editor>` / `<editlicious-editor>` accepts `ui-language` / `uiLanguage` (`auto`, `system`,
+  `en`, `de`, `fr`, `es`, `pl`, `ru`, default `auto`) and calls `useLanguage()` instead of `setLanguage()`, leaving the
+  host page's `<html lang>` untouched (shared across all embedded editors on the same page).

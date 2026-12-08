@@ -1,3 +1,5 @@
+**English** · [Deutsch](de/selection.md) · [Français](fr/selection.md) · [Español](es/selection.md) · [Polski](pl/selection.md) · [Русский](ru/selection.md)
+
 # Growing selections by double click
 
 Double-click a word to select it. **Double-click again inside the selection** and it grows by one step; keep going

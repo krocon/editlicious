@@ -31,6 +31,13 @@ describe('SettingsStore', () => {
     await store.load();
     TestBed.tick();
     expect(language()).toBe('de');
+    expect(document.documentElement.lang).toBe('de');
+    for (const lang of ['fr', 'es', 'pl', 'ru'] as const) {
+      store.update({ language: lang });
+      TestBed.tick();
+      expect(language()).toBe(lang);
+      expect(document.documentElement.lang).toBe(lang);
+    }
     const root = document.documentElement.style;
     expect(root.getPropertyValue('--editor-font-size')).toBe('18px');
     expect(root.getPropertyValue('--font-editor')).toContain("'Fira Code'");

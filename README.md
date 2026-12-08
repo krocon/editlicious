@@ -1,3 +1,5 @@
+**English** · [Deutsch](README-de.md) · [Français](README-fr.md) · [Español](README-es.md) · [Polski](README-pl.md) · [Русский](README-ru.md)
+
 <p align="center"><img src="public/icon.svg" width="128" alt=""></p>
 
 <h1 align="center">editlicious</h1>
@@ -35,6 +37,8 @@ built with [Tauri 2](https://tauri.app), Angular 22 (zoneless, signals) and Rust
   size (`editlicious render`, [`docs/scripts.md`](docs/scripts.md)).
 - **AI control (MCP)** – opt-in: Claude Code and other assistants can open, read, type and record
   ([`docs/mcp.md`](docs/mcp.md)).
+- **Six UI languages** – English, German, French, Spanish, Polish and Russian (`en`, `de`, `fr`, `es`, `pl`, `ru`),
+  with automatic OS/browser detection (`auto`/`system`).
 
 > Current release: **1.2.0** – [release notes](https://github.com/krocon/editlicious/releases). How it was built,
 > prompt by prompt: [`prompts/README.md`](prompts/README.md).
@@ -72,7 +76,8 @@ The same editor view and engine (as WebAssembly in a worker) also come as a stan
 Attributes / properties: `value`, `language` (grammar, `TypeScript`, or a file name like `app.ts`), `scheme`
 (`auto`, one of the 13 schemes, or `none` – only the page's own colours, with `color-scheme`), `readonly`,
 `word-wrap`, `line-numbers`, `status-bar`, `tab-width`, `insert-spaces`, `font-size`, `font-family`,
-`indent-guides`, `color-swatches`, `overview`, `math-hints`, `word-suggest`, `completion-sources`, `ui-language`;
+`indent-guides`, `color-swatches`, `overview`, `math-hints`, `word-suggest`, `completion-sources`, `ui-language`
+(`auto`/`system`, `en`, `de`, `fr`, `es`, `pl`, `ru`);
 properties only: `completionProvider`, `snippets`. Events `ed-change` (revision, dirty, line and character count –
 never the text), `ed-caret`, `ed-ready`, `ed-marker-click`; methods `getValue()`, `getSlice()`, `setValue()`,
 `loadText()`, `focus()`, `runCommand()`, `runAction()`, `find()`, `goTo()`, `playScript()`.
@@ -101,7 +106,8 @@ pnpm check          # format, lint, tests, build, cargo fmt/clippy/test
 ```
 
 Requirements: Node ≥ 22.22.3, pnpm 10, Rust stable ≥ 1.93 and the
-[Tauri prerequisites](https://tauri.app/start/prerequisites/) of your OS.
+[Tauri prerequisites](https://tauri.app/start/prerequisites/) of your OS. Architecture decisions, IPC contracts and
+benchmarks: [`docs/architecture.md`](docs/architecture.md).
 
 ## Release
 
@@ -111,4 +117,4 @@ see [`docs/release.md`](docs/release.md). The npm package is the folder `dist/el
 
 ## License
 
-MIT © 2026 Marc Kronberg. The wordmark uses outlines of *Yellowtail* by Astigmatic (Apache License 2.0, see THIRD-PARTY-NOTICES.txt).
+[MIT](LICENSE) © 2026 Marc Kronberg. The wordmark uses outlines of *Yellowtail* by Astigmatic (Apache License 2.0, see [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt)).

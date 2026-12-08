@@ -20,7 +20,7 @@ const MAX_BYTES: u64 = 64 * 1024;
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub version: u32,
-    /// `auto` (system), `en`, `de`.
+    /// `auto` / `system` (OS language), `en`, `de`, `fr`, `es`, `pl`, `ru`.
     pub language: String,
     /// `auto` or a scheme of [`SCHEMES`] (design 008 E6, prompt 021).
     pub scheme: String,
@@ -117,7 +117,11 @@ fn one_of(value: &mut String, allowed: &[&str], default: &str) {
 pub fn sanitize(mut s: Settings) -> Settings {
     let d = Settings::default();
     s.version = 1;
-    one_of(&mut s.language, &["auto", "en", "de"], &d.language);
+    one_of(
+        &mut s.language,
+        &["auto", "system", "en", "de", "fr", "es", "pl", "ru"],
+        &d.language,
+    );
     one_of(&mut s.scheme, SCHEMES, &d.scheme);
     one_of(
         &mut s.indent_with,
@@ -204,12 +208,27 @@ mod tests {
         let m = sanitize(Settings {
             math_decimals: 40,
             decimal_separator: "dot".into(),
+            language: "ja".into(),
             ..Default::default()
         });
         assert_eq!(
-            (m.math_decimals, m.decimal_separator.as_str()),
-            (12, "auto")
+            (
+                m.math_decimals,
+                m.decimal_separator.as_str(),
+                m.language.as_str()
+            ),
+            (12, "auto", "auto")
         );
+        for lang in ["auto", "system", "en", "de", "fr", "es", "pl", "ru"] {
+            assert_eq!(
+                sanitize(Settings {
+                    language: lang.into(),
+                    ..Default::default()
+                })
+                .language,
+                lang
+            );
+        }
         assert_eq!(load(dir.path()).value, saved);
     }
 

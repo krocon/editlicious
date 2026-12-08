@@ -546,7 +546,7 @@ export class EditorView {
       this.docId();
       const s = this.settings.settings();
       const comma =
-        s.decimalSeparator === 'comma' || (s.decimalSeparator === 'auto' && language() === 'de');
+        s.decimalSeparator === 'comma' || (s.decimalSeparator === 'auto' && language() !== 'en');
       // a provider of the page asks while typing instead of the engine (design 028 E5)
       const external = !!this.ext?.on();
       untracked(

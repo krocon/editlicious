@@ -1,146 +1,146 @@
-# Release und Distribution
+**English** · [Deutsch](de/release.md) · [Français](fr/release.md) · [Español](es/release.md) · [Polski](pl/release.md) · [Русский](ru/release.md)
 
-> Stand: Prompt 012, übernommen aus comic-commander-tauri (Prompt 012) bzw. files-and-folders-tauri (Design 017). **Tags, Veröffentlichung und Signierung nur mit Marcs ausdrücklicher
-> Freigabe.** Lizenz: **MIT** (`LICENSE`, `license` in `Cargo.toml`/`package.json`, `bundle.license` in
-> `tauri.conf.json`).
+# Release and Distribution
 
-## Version – eine Quelle
+> Status: prompt 012, adapted from comic-commander-tauri (prompt 012) and files-and-folders-tauri (design 017). **Tags,
+> publishing and code signing require Marc's explicit approval.** Licence: **MIT** ([`LICENSE`](../LICENSE), `license`
+> in `Cargo.toml`/`package.json`, `bundle.license` in `tauri.conf.json`).
 
-| Datei | Version |
+## Version – single source of truth
+
+| File | Version |
 |---|---|
-| `package.json` | **Quelle** (`"version"`) |
-| `src-tauri/tauri.conf.json` | `"version": "../package.json"` – Tauri liest sie dort (App, Pakete, About) |
-| `src-tauri/Cargo.toml`, `Cargo.lock` | Kopie, gesetzt von `scripts/version.mjs` |
+| `package.json` | **Source** (`"version"`) |
+| `src-tauri/tauri.conf.json` | `"version": "../package.json"` – Tauri reads it from there (app, packages, About) |
+| `src-tauri/Cargo.toml`, `Cargo.lock` | Copy, updated by `scripts/version.mjs` |
 
 ```bash
-pnpm version:set 0.2.0      # schreibt package.json, Cargo.toml, Cargo.lock (kein Commit, kein Tag)
-pnpm version:check          # Teil von `pnpm check` und beider Workflows
+pnpm version:set 0.2.0      # writes package.json, Cargo.toml, Cargo.lock (no commit, no tag)
+pnpm version:check          # part of `pnpm check` and both workflows
 ```
 
-## Die Pipeline (`.github/workflows/release.yml`, Prompt 014)
+## The pipeline (`.github/workflows/release.yml`, prompt 014)
 
-| Job | Was | Läuft |
+| Job | What | Runs |
 |---|---|---|
-| **Pre-flight** | Versionen gleich (und = Tag), alle `scripts/*.test.mjs`, Release Notes seit dem letzten Tag erzeugt (in die Zusammenfassung des Laufs und in den Entwurf); bei Entwurf: legt **den einen** Release-Entwurf an (oder nimmt den eines früheren Laufs) und gibt seine Id an die Paket-Jobs – legten die ihn selbst an, entstanden bei v1.3.0 zwei Entwürfe | immer |
-| **Packages (macos / linux / windows)** | `pnpm notices:check`, optional Signierung, Bauen mit `tauri-action`; dann `scripts/collect-packages.mjs`: alle erwarteten Pakete da (dmg + app / msi + setup.exe / deb + rpm + AppImage), Größen und SHA-256 in der Zusammenfassung. Linux: `.deb` enthält Programm, Lizenzhinweise und `.desktop` mit `%F`/`MimeType`. macOS: App ist universal (x86_64 + arm64), Lizenzhinweise drin, Dokumenttypen mit Rang `Alternate`. Artefakt `packages-<os>` (14 Tage) | immer |
-| **SHA256SUMS.txt** | eine Prüfsummendatei über alle Pakete, `sha256sum -c` geprüft; Artefakt und – bei Entwurf – am Release. Beim Entwurf aus den Dateien **am Release** gebildet (`scripts/release-sums.mjs`): `tauri-action` packt die macOS-`.app` selbst (`editlicious_universal.app.tar.gz`, andere Bytes als unser Archiv); alle anderen Pakete müssen am Release byte-gleich mit dem Bau sein | immer |
+| **Pre-flight** | Verifies matching versions (and = tag), runs all `scripts/*.test.mjs`, generates release notes since the last tag (into the run summary and the draft); for drafts: creates **the single** draft release (or reuses one from an earlier run) and passes its ID to the package jobs – letting them create it themselves produced two drafts on v1.3.0 | always |
+| **Packages (macos / linux / windows)** | `pnpm notices:check`, optional signing, build with `tauri-action`; then `scripts/collect-packages.mjs`: verifies all expected packages exist (dmg + app / msi + setup.exe / deb + rpm + AppImage), writes sizes and SHA-256 to the summary. Linux: `.deb` contains binary, licence notices and `.desktop` with `%F`/`MimeType`. macOS: universal app (x86_64 + arm64), licence notices included, document types ranked `Alternate`. Artifact `packages-<os>` (14 days) | always |
+| **SHA256SUMS.txt** | One checksum file covering all packages, verified with `sha256sum -c`; uploaded as artifact and – for drafts – attached to the release. For drafts it is computed from the files **on the release** (`scripts/release-sums.mjs`): `tauri-action` repacks the macOS `.app` itself (`editlicious_universal.app.tar.gz`, different bytes than our archive); all other packages on the release must match the build byte-for-byte | always |
 
-| Auslöser | Ergebnis |
+| Trigger | Result |
 |---|---|
-| Actions → **Release** → Run workflow, Modus **`dry-run`** (Standard) | nur Pakete + Prüfsummen als Artefakte – **kein Tag, kein Release**. Jederzeit zum Testen der Pipeline |
-| Run workflow, Modus **`draft`** | zusätzlich Release-**Entwurf** `vX.Y.Z` (Tag entsteht erst beim Veröffentlichen) |
-| Tag `vX.Y.Z` pushen | Entwurf zu diesem Tag (Tag muss zu `package.json` passen) |
+| Actions → **Release** → Run workflow, mode **`dry-run`** (default) | Packages + checksums as artifacts only – **no tag, no release**. Safe to test the pipeline at any time |
+| Run workflow, mode **`draft`** | Additionally creates **draft** release `vX.Y.Z` (tag is only created upon publishing) |
+| Push tag `vX.Y.Z` | Draft release for that tag (tag must match `package.json`) |
 
-Veröffentlicht wird nie automatisch. Versionen `0.x` werden als Pre-release angelegt.
+Nothing is ever published automatically. `0.x` versions are marked as pre-releases.
 
-## Ablauf eines Releases (Checkliste)
+## Release checklist
 
-1. `main` ist grün (Workflow **CI**: Frontend + Rust auf Linux, macOS, Windows) und ein **Probelauf**
-   (`dry-run`) war grün.
-2. `pnpm version:set X.Y.Z`, `pnpm check`, Commit `chore: release X.Y.Z`, pushen.
-3. Release Notes ansehen: `pnpm release:notes` (Conventional Commits seit dem letzten Tag, gruppiert: Breaking,
-   Features, Fixes, Performance, Doku; `chore`/`test`/`ci` ausgeblendet). Der Workflow setzt sie selbst in den
-   Entwurf.
-4. Tag pushen – `git tag vX.Y.Z && git push origin vX.Y.Z` – **oder** Run workflow mit Modus `draft`.
-5. Pakete aus dem Entwurf installieren und starten (s. „Prüfen“), Text bei Bedarf anpassen, Entwurf veröffentlichen.
-6. Webseite: Download-Tabelle („planned“ → Links auf die Release-Seite) in `site/index.html` anpassen, hochladen.
+1. `main` is green (workflow **CI**: frontend + Rust on Linux, macOS, Windows) and a **dry run** (`dry-run`) succeeded.
+2. `pnpm version:set X.Y.Z`, `pnpm check`, commit `chore: release X.Y.Z`, push.
+3. Review release notes: `pnpm release:notes` (Conventional Commits since the last tag, grouped by Breaking, Features,
+   Fixes, Performance, Docs; `chore`/`test`/`ci` omitted). The workflow inserts them into the draft automatically.
+4. Push tag – `git tag vX.Y.Z && git push origin vX.Y.Z` – **or** run the workflow in `draft` mode.
+5. Install and launch the packages from the draft (see “Verification”), edit the text if needed, publish the draft.
+6. Website: update the download table (“planned” → links to the release page) in `site/index.html` and upload.
 
-Dauer: ca. 15–25 min (macOS universal ist der langsamste Runner). Ein fehlgeschlagener Runner lässt die anderen
-weiterlaufen (`fail-fast: false`); erneut starten über „Re-run failed jobs“.
+Duration: approx. 15–25 min (macOS universal is the slowest runner). A failed runner does not cancel the others
+(`fail-fast: false`); re-run via “Re-run failed jobs”.
 
-## Pakete je OS (`tauri.conf.json` → `bundle`)
+## Packages per OS (`tauri.conf.json` → `bundle`)
 
-| OS | Pakete | Einstellungen |
+| OS | Packages | Settings |
 |---|---|---|
-| macOS | `.app`, `.dmg` (universal: Apple Silicon + Intel) | `minimumSystemVersion` **12.0**, `hardenedRuntime`, DMG-Fenster 660×400 |
-| Windows | `.msi` (WiX), `-setup.exe` (NSIS) | NSIS `installMode: currentUser` (keine Admin-Rechte), Englisch/Deutsch; WebView2 per Bootstrapper; feste WiX-`upgradeCode` `0caa1787-…` (**nie ändern** – sonst ersetzt ein Update die alte Version nicht) |
-| Linux | `.deb`, `.rpm`, `.AppImage` | Abhängigkeiten (`libwebkit2gtk-4.1-0`, `libgtk-3-0`) ergänzt Tauri; deb-Abschnitt `editors`; AppImage ohne GStreamer. Gebaut auf `ubuntu-22.04` (ältere glibc) |
+| macOS | `.app`, `.dmg` (universal: Apple Silicon + Intel) | `minimumSystemVersion` **12.0**, `hardenedRuntime`, DMG window 660×400 |
+| Windows | `.msi` (WiX), `-setup.exe` (NSIS) | NSIS `installMode: currentUser` (no admin privileges), English/German; WebView2 via bootstrapper; fixed WiX `upgradeCode` `0caa1787-…` (**never change** – otherwise upgrades will not replace the previous version) |
+| Linux | `.deb`, `.rpm`, `.AppImage` | Dependencies (`libwebkit2gtk-4.1-0`, `libgtk-3-0`) added by Tauri; deb section `editors`; AppImage without GStreamer. Built on `ubuntu-22.04` (older glibc) |
 
-Lokal: `pnpm tauri:build:mac` (universal, braucht `rustup target add aarch64-apple-darwin x86_64-apple-darwin`),
-`pnpm tauri:build:mac:local` (nur die eigene Architektur), `pnpm tauri:build:linux`, `pnpm tauri:build:windows`.
+Locally: `pnpm tauri:build:mac` (universal, requires `rustup target add aarch64-apple-darwin x86_64-apple-darwin`),
+`pnpm tauri:build:mac:local` (current architecture only), `pnpm tauri:build:linux`, `pnpm tauri:build:windows`.
 
-## MCP-Sidecar (Prompt 016)
+## MCP sidecar (prompt 016)
 
-Das KI-Programm `editlicious-mcp` (Crate `ed-mcp`) gehört in jedes Paket, neben das App-Programm. Der Workflow baut es
-vor `tauri-action` mit `node scripts/mcp-sidecar.mjs` (macOS: `universal-apple-darwin` per `lipo`) nach
-`src-tauri/binaries/editlicious-mcp-<triple>` und baut mit `--config src-tauri/tauri.sidecar.conf.json`
-(`bundle.externalBin`). Lokal: `pnpm mcp:build` und dann `pnpm tauri build --config src-tauri/tauri.sidecar.conf.json`.
-Signiert wird es mit der App (macOS: im Bundle).
+The AI helper `editlicious-mcp` (crate `ed-mcp`) ships in every package alongside the app binary. Before `tauri-action`,
+the workflow builds it with `node scripts/mcp-sidecar.mjs` (macOS: `universal-apple-darwin` via `lipo`) into
+`src-tauri/binaries/editlicious-mcp-<triple>` and builds using `--config src-tauri/tauri.sidecar.conf.json`
+(`bundle.externalBin`). Locally: `pnpm mcp:build` followed by
+`pnpm tauri build --config src-tauri/tauri.sidecar.conf.json`. It is signed together with the app (macOS: inside the
+bundle).
 
-## Dateizuordnung („Öffnen mit editlicious“)
+## File associations (“Open with editlicious”)
 
-| OS | Wie | Wirkung |
+| OS | How | Effect |
 |---|---|---|
-| macOS | `bundle.fileAssociations` (Rang `Alternate`) → `CFBundleDocumentTypes` | erscheint unter „Öffnen mit“, wird **nicht** Standard. Finder schickt die Dateien als `RunEvent::Opened` – auch an die laufende App |
-| Windows | Tauri-Zuordnungen **aus** (`tauri.windows.conf.json`), stattdessen NSIS-Hook `src-tauri/windows/open-with.nsh` | trägt die App unter `HKCU\Software\Classes\Applications\editlicious.exe` und in die `OpenWithList` der Endungen ein – „Öffnen mit“, ohne Notepad & Co. als Standard zu verdrängen; Deinstallation räumt auf. Das MSI trägt nichts ein |
-| Linux | `fileAssociations` → `MimeType=text/plain` in der `.desktop`-Datei | im Dateimanager unter „Öffnen mit“ |
+| macOS | `bundle.fileAssociations` (rank `Alternate`) → `CFBundleDocumentTypes` | Appears under “Open With”, does **not** become the default. Finder delivers files as `RunEvent::Opened` – including to a running app |
+| Windows | Tauri associations **off** (`tauri.windows.conf.json`), instead NSIS hook `src-tauri/windows/open-with.nsh` | Registers the app under `HKCU\Software\Classes\Applications\editlicious.exe` and in each extension's `OpenWithList` – “Open with”, without displacing Notepad etc. as default; uninstall cleans up. The MSI does not register associations |
+| Linux | `fileAssociations` → `MimeType=text/plain` in the `.desktop` file | Appears under “Open With” in the file manager |
 
-Ein zweiter Start (Windows/Linux, „Öffnen mit“ bei laufender App) reicht seine Dateien per
-`tauri-plugin-single-instance` an die laufende App weiter (Ereignis `open-files`) und holt das Fenster nach vorn.
-Dateien, die vor dem Start der Oberfläche ankommen, warten in Rust und kommen mit `startup_paths`.
+A second launch (Windows/Linux, “Open with” while already running) forwards its files via
+`tauri-plugin-single-instance` to the running app (event `open-files`) and brings the window to the front. Files
+arriving before the UI finishes starting wait in Rust and are retrieved via `startup_paths`.
 
-## Lizenzhinweise und Lizenzbericht
+## Licence notices and licence report
 
-**`docs/licenses.md`** (`pnpm licenses:report`, aus files-and-folders `scripts/licenses.mjs`): Lizenzen aller
-Crates und npm-Pakete als Übersicht. `pnpm licenses:check` (in `pnpm check`) schlägt fehl, wenn der Bericht veraltet
-ist oder eine ausgelieferte Abhängigkeit nicht rein permissiv lizenziert und nicht in `REVIEWED` (mit Begründung,
-heute: MPL-2.0-Crates von Tauri, unverändert genutzt) steht.
+**[`docs/licenses.md`](licenses.md)** (`pnpm licenses:report`, from files-and-folders `scripts/licenses.mjs`): overview
+of licences across all crates and npm packages. `pnpm licenses:check` (part of `pnpm check`) fails if the report is
+stale or any shipped dependency is not purely permissively licensed and not listed in `REVIEWED` (with rationale;
+currently: MPL-2.0 crates from Tauri, used unmodified).
 
+**[`THIRD-PARTY-NOTICES.txt`](../THIRD-PARTY-NOTICES.txt)** at the repository root, generated with `pnpm notices`
+(`scripts/notices.mjs`): full licence texts of all shipped components – Rust crates across normal dependencies of all
+target platforms (`cargo metadata`), npm runtime packages, plus the **Yellowtail** font (Astigmatic, Apache-2.0) whose
+outlines form the wordmark (`scripts/notices/yellowtail.txt`).
 
-**`THIRD-PARTY-NOTICES.txt`** im Repo-Wurzelordner, erzeugt mit `pnpm notices` (`scripts/notices.mjs`): die
-Lizenztexte aller ausgelieferten Teile – Rust-Crates über normale Abhängigkeiten aller Zielplattformen
-(`cargo metadata`), npm-Laufzeitpakete, dazu fest die Schrift **Yellowtail** (Astigmatic, Apache-2.0), aus deren
-Umrissen der Schriftzug besteht (`scripts/notices/yellowtail.txt`).
+This file is bundled in every package (`bundle.resources`). `pnpm check` and the release workflow verify with
+`pnpm notices:check` that it is up to date – **run `pnpm notices` after any dependency change** and commit the updated
+file.
 
-Die Datei liegt in jedem Paket (`bundle.resources`). `pnpm check` und der Release-Workflow prüfen mit
-`pnpm notices:check`, dass sie aktuell ist – **nach jeder Änderung an Abhängigkeiten `pnpm notices` ausführen**
-und die Datei mit committen.
+## Signing and notarisation (prepared, not configured yet)
 
-## Signierung und Notarisierung (vorbereitet, nicht eingerichtet)
+Without secrets, `release.yml` builds **unsigned** packages: macOS – right-click → Open (or System Settings → Privacy &
+Security → “Open Anyway”); Windows – SmartScreen “More info” → “Run anyway”.
+Secrets live under GitHub → Settings → Secrets and variables → Actions. The same certificates used for Files and
+Folders and Comic Commander work here too (step-by-step guide: files-and-folders-tauri `docs/macos-signing.md`).
 
-Ohne Secrets baut `release.yml` **unsignierte** Pakete: macOS – Rechtsklick → Öffnen (bzw. Systemeinstellungen →
-Datenschutz & Sicherheit → „Trotzdem öffnen“); Windows – SmartScreen „Weitere Informationen“ → „Trotzdem ausführen“.
-Secrets unter GitHub → Settings → Secrets and variables → Actions. Dieselben Zertifikate wie bei Files and Folders
-und Comic Commander gehen auch hier (Schritt für Schritt: files-and-folders-tauri `docs/macos-signing.md`).
+### macOS – Developer ID + notarisation
 
-### macOS – Developer ID + Notarisierung
-
-| Secret | Inhalt |
+| Secret | Contents |
 |---|---|
-| `APPLE_CERTIFICATE` | `.p12` des Developer-ID-Application-Zertifikats, base64 (`base64 -i cert.p12`) |
-| `APPLE_CERTIFICATE_PASSWORD` | Passwort des `.p12` |
-| `APPLE_SIGNING_IDENTITY` | z. B. `Developer ID Application: … (TEAMID)` |
-| `APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_PRIVATE_KEY` | empfohlen: App-Store-Connect-API-Schlüssel – Issuer-ID, Schlüssel-ID, Inhalt der `.p8` |
-| `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` | alternativ: Apple-ID, app-spezifisches Passwort, Team-ID |
+| `APPLE_CERTIFICATE` | `.p12` of the Developer ID Application certificate, base64 (`base64 -i cert.p12`) |
+| `APPLE_CERTIFICATE_PASSWORD` | Password of the `.p12` |
+| `APPLE_SIGNING_IDENTITY` | e.g. `Developer ID Application: … (TEAMID)` |
+| `APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_PRIVATE_KEY` | recommended: App Store Connect API key – Issuer ID, Key ID, contents of the `.p8` |
+| `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` | alternative: Apple ID, app-specific password, Team ID |
 
-Nur gesetzte Secrets werden an den Bundler gegeben; Tauri signiert mit Hardened Runtime und notarisiert.
-Entitlements braucht die App nicht (keine Sandbox).
+Only configured secrets are passed to the bundler; Tauri signs with Hardened Runtime and notarises. The app needs no
+entitlements (no App Sandbox).
 
 ### Windows – Code Signing
 
-| Secret | Inhalt |
+| Secret | Contents |
 |---|---|
 | `WINDOWS_CERTIFICATE` | `.pfx`, base64 |
-| `WINDOWS_CERTIFICATE_PASSWORD` | Passwort des `.pfx` |
+| `WINDOWS_CERTIFICATE_PASSWORD` | Password of the `.pfx` |
 
-Der Workflow importiert es und setzt `bundle.windows.certificateThumbprint`; Tauri signiert `.exe`, `.msi` und den
-NSIS-Installer (SHA-256, Zeitstempel DigiCert). Schlüssel auf Hardware/HSM (heute üblich): stattdessen
-`bundle.windows.signCommand` (z. B. Azure Trusted Signing) – offen.
+The workflow imports it and sets `bundle.windows.certificateThumbprint`; Tauri signs `.exe`, `.msi` and the NSIS
+installer (SHA-256, DigiCert timestamp). Keys on hardware/HSM (common today): use `bundle.windows.signCommand` instead
+(e.g. Azure Trusted Signing) – open.
 
 ### Linux
 
-Keine Signatur nötig.
+No signature required.
 
-## Offen
+## Open items
 
-- **Auto-Update** (`tauri-plugin-updater`) erst nach Signierung und dem ersten öffentlichen Release
-  (`TAURI_SIGNING_PRIVATE_KEY` steht auskommentiert im Workflow).
-- Windows-MSI ohne „Öffnen mit“ (nur NSIS) – bei Bedarf WiX-Fragment.
+- **Auto-update** (`tauri-plugin-updater`) only after code signing and the first public release
+  (`TAURI_SIGNING_PRIVATE_KEY` is commented out in the workflow).
+- Windows MSI without “Open with” (NSIS only) – add a WiX fragment if needed.
 
-## Prüfen (Akzeptanz)
+## Verification (acceptance)
 
-| OS | Was | Stand |
+| OS | What | Status |
 |---|---|---|
-| Linux | `.deb` installieren (`apt install ./…deb`), starten, About zeigt die Version; `.desktop` mit `MimeType` | im Container gebaut und installiert (Prompt 012) |
-| macOS | `.dmg` öffnen, App nach Programme ziehen, starten (unsigniert: Rechtsklick → Öffnen) | offen – erster Lauf des Workflows |
-| Windows | `-setup.exe` ohne Admin installieren, starten; `.msi` installieren/deinstallieren | offen – erster Lauf des Workflows |
+| Linux | Install `.deb` (`apt install ./…deb`), launch, About shows version; `.desktop` includes `MimeType` | built and installed in container (prompt 012) |
+| macOS | Open `.dmg`, drag app to Applications, launch (unsigned: right-click → Open) | open – first workflow run |
+| Windows | Install `-setup.exe` without admin, launch; install/uninstall `.msi` | open – first workflow run |
