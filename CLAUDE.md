@@ -201,3 +201,13 @@ site/                         Werbe-Webseite (index.html ohne JS) + demo/ (Engin
 - Ende-zu-Ende: `pnpm tauri build --debug --no-bundle`, `Xvfb :99 &`, `DISPLAY=:99 src-tauri/target/debug/editlicious &`,
   Screenshot `DISPLAY=:99 import -window root shot.png`; `GTK_THEME=Adwaita:dark` schaltet dunkel. `xdotool type`
   kann keine Mehrbyte-Zeichen – solche Texte per Datei.
+
+## 9. Promo-Webseite (`site/`) synchronisieren
+
+- Die Promo-Webseite liegt in diesem Repo unter `site/` und wird auf `krocon.de` über das lokale Astro-CV-Projekt unter
+  `/Users/marckronberg/dev.nosync/astro-krocon-de/public/products/editlicious/` ausgeliefert.
+- **Pflicht bei jeder Änderung an `site/`:** Nach Änderungen an der Webseite in diesem Repo (und ggf. `pnpm site:test`
+  bzw. `pnpm site:demo`) den Inhalt von `site/` als Kopie nach
+  `/Users/marckronberg/dev.nosync/astro-krocon-de/public/products/editlicious/` synchronisieren (sofern der Zielpfad lokal
+  vorhanden ist), z. B. mit
+  `rsync -a --delete site/ /Users/marckronberg/dev.nosync/astro-krocon-de/public/products/editlicious/`.
