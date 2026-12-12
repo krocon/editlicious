@@ -88,7 +88,7 @@ jobs:
             echo
             echo "- macOS 12+: \`.dmg\` (Apple silicon and Intel) · Windows 10/11: \`-setup.exe\` or \`.msi\` · Linux: \`.deb\`, \`.rpm\`, \`.AppImage\`"
             echo "- Checksums: \`SHA256SUMS.txt\` (\`sha256sum -c SHA256SUMS.txt\`)"
-            echo "- Unless noted otherwise the packages are not signed yet: macOS – right-click → Open; Windows – SmartScreen → More info → Run anyway."
+            echo "- The macOS app is signed with an Apple Developer ID and notarized by Apple. The Windows installers are not signed: SmartScreen → More info → Run anyway."
           } > release-body.md
           cat release-body.md >> "$GITHUB_STEP_SUMMARY"
           {
