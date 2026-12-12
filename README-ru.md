@@ -55,7 +55,7 @@ editlicious — это перерождение Java/Swing-редактора 20
 
 | ОС | Пакет | Примечание |
 |---|---|---|
-| macOS 12+ | `.dmg` (Apple Silicon и Intel) | пока без цифровой подписи: при первом запуске правый клик по приложению → Открыть |
+| macOS 12+ | `.dmg` (Apple Silicon и Intel) | подписано сертификатом Apple Developer ID и нотаризовано Apple |
 | Windows 10/11 | установщик `.exe`, `.msi` | пока без цифровой подписи: SmartScreen → Подробнее → Выполнить в любом случае |
 | Linux | `.deb`, `.rpm`, `.AppImage` | |
 

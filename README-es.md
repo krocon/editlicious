@@ -57,7 +57,7 @@ Los paquetes están en la [página de releases](https://github.com/krocon/editli
 
 | SO | Paquete | Nota |
 |---|---|---|
-| macOS 12+ | `.dmg` (Apple Silicon e Intel) | aún sin firma de código: la primera vez, clic derecho en la app → Abrir |
+| macOS 12+ | `.dmg` (Apple Silicon e Intel) | firmado con un Apple Developer ID y notarizado por Apple |
 | Windows 10/11 | instalador `.exe`, `.msi` | aún sin firma de código: SmartScreen → Más información → Ejecutar de todas formas |
 | Linux | `.deb`, `.rpm`, `.AppImage` | |
 

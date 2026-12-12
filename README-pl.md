@@ -55,7 +55,7 @@ Pakiety znajdują się na [stronie wydań](https://github.com/krocon/editlicious
 
 | System | Pakiet | Uwaga |
 |---|---|---|
-| macOS 12+ | `.dmg` (Apple Silicon i Intel) | jeszcze niepodpisany: przy pierwszym uruchomieniu kliknij prawym przyciskiem → Otwórz |
+| macOS 12+ | `.dmg` (Apple Silicon i Intel) | podpisany certyfikatem Apple Developer ID i notaryzowany przez Apple |
 | Windows 10/11 | instalator `.exe`, `.msi` | jeszcze niepodpisany: SmartScreen → Więcej informacji → Uruchom mimo to |
 | Linux | `.deb`, `.rpm`, `.AppImage` | |
 

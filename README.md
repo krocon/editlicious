@@ -51,7 +51,7 @@ Packages are on the [releases page](https://github.com/krocon/editlicious/releas
 
 | OS | Package | Note |
 |---|---|---|
-| macOS 12+ | `.dmg` (Apple silicon and Intel) | not code-signed yet: the first time, right-click the app → Open |
+| macOS 12+ | `.dmg` (Apple silicon and Intel) | signed with an Apple Developer ID and notarized by Apple |
 | Windows 10/11 | setup `.exe`, `.msi` | not code-signed yet: SmartScreen → More info → Run anyway |
 | Linux | `.deb`, `.rpm`, `.AppImage` | |
 

@@ -235,7 +235,7 @@
       'download.th.notes': 'Notes',
       'download.mac.arch': 'Apple silicon and Intel',
       'download.mac.notes':
-        'Opens text files from Finder (“Open with”). Not signed yet: the first time, right-click the app → Open.',
+        'Opens text files from Finder (“Open with”). Signed with an Apple Developer ID and notarized by Apple.',
       'download.win.setup': 'setup',
       'download.win.notes':
         'Uses the WebView2 that ships with Windows. Not signed yet: SmartScreen → More info → Run anyway.',
@@ -522,7 +522,7 @@
       'download.th.notes': 'Hinweise',
       'download.mac.arch': 'Apple Silicon und Intel',
       'download.mac.notes':
-        'Öffnet Textdateien aus dem Finder („Öffnen mit“). Noch nicht signiert: beim ersten Mal Rechtsklick auf die App → Öffnen.',
+        'Öffnet Textdateien aus dem Finder („Öffnen mit“). Mit einer Apple Developer ID signiert und von Apple notarisiert.',
       'download.win.setup': 'Setup',
       'download.win.notes':
         'Nutzt die in Windows enthaltene WebView2. Noch nicht signiert: SmartScreen → Weitere Informationen → Trotzdem ausführen.',
@@ -809,7 +809,7 @@
       'download.th.notes': 'Notes',
       'download.mac.arch': 'Apple Silicon et Intel',
       'download.mac.notes':
-        'Ouvre les fichiers texte depuis le Finder (« Ouvrir avec »). Pas encore signé : la première fois, clic droit sur l’app → Ouvrir.',
+        'Ouvre les fichiers texte depuis le Finder (« Ouvrir avec »). Signé avec un Apple Developer ID et notarisé par Apple.',
       'download.win.setup': 'installeur',
       'download.win.notes':
         'Utilise le WebView2 livré avec Windows. Pas encore signé : SmartScreen → Informations complémentaires → Exécuter quand même.',
@@ -1096,7 +1096,7 @@
       'download.th.notes': 'Notas',
       'download.mac.arch': 'Apple Silicon e Intel',
       'download.mac.notes':
-        'Abre archivos de texto desde Finder («Abrir con»). Aún sin firma: la primera vez, clic derecho en la app → Abrir.',
+        'Abre archivos de texto desde Finder («Abrir con»). Firmada con un Apple Developer ID y notarizada por Apple.',
       'download.win.setup': 'instalador',
       'download.win.notes':
         'Usa el WebView2 incluido en Windows. Aún sin firma: SmartScreen → Más información → Ejecutar de todas formas.',
@@ -1383,7 +1383,7 @@
       'download.th.notes': 'Uwagi',
       'download.mac.arch': 'Apple Silicon i Intel',
       'download.mac.notes':
-        'Otwiera pliki tekstowe z Findera („Otwórz za pomocą”). Jeszcze niepodpisana: za pierwszym razem kliknij aplikację prawym przyciskiem → Otwórz.',
+        'Otwiera pliki tekstowe z Findera („Otwórz za pomocą”). Podpisana certyfikatem Apple Developer ID i notaryzowana przez Apple.',
       'download.win.setup': 'instalator',
       'download.win.notes':
         'Korzysta z WebView2 wbudowanego w Windows. Jeszcze niepodpisana: SmartScreen → Więcej informacji → Uruchom mimo to.',
@@ -1670,7 +1670,7 @@
       'download.th.notes': 'Примечания',
       'download.mac.arch': 'Apple Silicon и Intel',
       'download.mac.notes':
-        'Открывает текстовые файлы из Finder («Открыть с помощью»). Пока без подписи: в первый раз нажмите правой кнопкой по приложению → Открыть.',
+        'Открывает текстовые файлы из Finder («Открыть с помощью»). Подписано сертификатом Apple Developer ID и нотаризовано Apple.',
       'download.win.setup': 'установщик',
       'download.win.notes':
         'Использует встроенный в Windows компонент WebView2. Пока без подписи: SmartScreen → Подробнее → Выполнить в любом случае.',

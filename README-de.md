@@ -54,7 +54,7 @@ Pakete gibt es auf der [Releases-Seite](https://github.com/krocon/editlicious/re
 
 | OS | Paket | Hinweis |
 |---|---|---|
-| macOS 12+ | `.dmg` (Apple Silicon und Intel) | noch nicht signiert: beim ersten Start Rechtsklick auf die App → Öffnen |
+| macOS 12+ | `.dmg` (Apple Silicon und Intel) | mit einer Apple Developer ID signiert und von Apple notarisiert |
 | Windows 10/11 | Setup `.exe`, `.msi` | noch nicht signiert: SmartScreen → Weitere Informationen → Trotzdem ausführen |
 | Linux | `.deb`, `.rpm`, `.AppImage` | |
 

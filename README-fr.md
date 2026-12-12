@@ -58,7 +58,7 @@ Les paquets se trouvent sur la [page des releases](https://github.com/krocon/edi
 
 | OS | Paquet | Remarque |
 |---|---|---|
-| macOS 12+ | `.dmg` (Apple Silicon et Intel) | pas encore signé : au premier lancement, clic droit sur l'app → Ouvrir |
+| macOS 12+ | `.dmg` (Apple Silicon et Intel) | signé avec un Apple Developer ID et notarisé par Apple |
 | Windows 10/11 | installateur `.exe`, `.msi` | pas encore signé : SmartScreen → Informations complémentaires → Exécuter quand même |
 | Linux | `.deb`, `.rpm`, `.AppImage` | |
 
