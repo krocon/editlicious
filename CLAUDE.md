@@ -149,6 +149,7 @@ src-tauri/                    Rust (Tauri 2), Crate `editlicious`, Lib `ed_lib`
   tauri.windows.conf.json, windows/open-with.nsh   Windows: „Öffnen mit“ per NSIS-Hook statt Standard-Zuordnung
   linux/editlicious.desktop   .desktop-Vorlage (Exec mit %F, MimeType text/plain)
 docs/                         architecture.md (Entscheidungen, Commands, Abhängigkeiten), legacy-analysis.md,
+                              screenreader-check.md (Prüfliste für VoiceOver/NVDA und Eingabemethoden – 040),
                               scripts.md (Aufnahmen und Tipp-Skripte), mcp.md (KI-Steuerung),
                               completion.md (Vervollständigung, eigene Wortlisten) – für Nutzer
 packages/editlicious-editor/  npm-Paket des Elements: package.json-Vorlage, Typen (.d.ts), README (025 E14)
@@ -208,7 +209,10 @@ site/                         Werbe-Webseite (index.html, funktioniert ohne JS; 
 - **Texte** nur aus Katalogen (`*-texts.ts` über `translatable()` aus `core/i18n`, Englisch = Quelle, Deutsch
   daneben; Aktionsnamen deutsch in `action-catalog.de.ts`). `catalogs.spec.ts` prüft Vollständigkeit.
 - **Barrierefreiheit**: sichtbarer Fokus, alles per Tastatur, Dialoge mit `role="dialog"`/`aria-modal` und
-  Fokusfalle, Live-Region für Statusmeldungen, Kontraste in light und dark.
+  Fokusfalle, Live-Region für Statusmeldungen, Kontraste in light und dark. Das Eingabefeld der Editor-Ansicht
+  hält für Screenreader die Zeile des Cursors (040, `Frame.mirror`, `features/editor/field-input.ts`): Eingaben
+  kommen aus dem, was sich im Feld geändert hat – nie wieder `el.value` als „das Getippte“ lesen; geschrieben wird
+  das Feld nur, wenn kein Befehl unterwegs und keine Komposition offen ist. Prüfliste: `docs/screenreader-check.md`.
 
 ## 5. Tests & Verifikation
 

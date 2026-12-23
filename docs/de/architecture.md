@@ -357,6 +357,26 @@ Befehle `setDecorations`/`clearDecorations`/`decorationStep` (die Web Component 
 Wort-Marker aus 007/019 behalten ihre Befehle). Gezeichnet mit CSS (Wellenlinie über `text-decoration`, Tönung über
 `color-mix`), Farben `--ed-mark-*`. 100 000 Markierungen: +0,5 ms je Tastendruck, Scrollen unverändert.
 
+## Screenreader (040)
+
+Der Editor zeichnet seinen Text selbst (für Hilfstechnik verborgen); ein Screenreader bekommt das Eingabefeld. Es
+hält **die Zeile des Cursors** mit Cursor und Auswahl: `Frame.mirror` (`line`, `start`, `text`, `anchor`, `head` in
+UTF-16-Einheiten) – höchstens 1000 Zeichen, bei einer langen Zeile das Fenster um den Cursor, auch wenn die Zeile
+nicht im Blick ist. Zeile, Wort, Zeichen und Braille kommen dann aus den eigenen Mitteln des Screenreaders. Bei
+mehreren Cursorn oder einer Blockauswahl gibt es keinen Spiegel; ihre Zahl wird in der Live-Region angesagt.
+Das Feld ist kein eigener Editor: Eingaben kommen aus dem, **was sich im Feld geändert hat**
+(`features/editor/field-input.ts`: Tippen am Cursor → `type`, ein Zeichen daneben → `backspace`/`delete`, alles
+andere – ein vom Diktat korrigiertes Wort, ein Akzent aus dem Menü einer gehaltenen Taste – → `replaceRange` an der
+Stelle, für die das Feld steht). Geschrieben wird das Feld nur, wenn kein Befehl unterwegs und keine Komposition
+offen ist (ein Frame dazwischen ist älter als das seither Getippte); eine Komposition beginnt wie bisher in einem
+leeren Feld. `aria-multiline`, `aria-readonly`, das `aria-label` des einbettenden Elements erreicht das Feld; die
+Statusleiste ist eine Gruppe, keine Live-Region; `view.announcePosition`
+(<kbd>Alt</kbd>+<kbd>Umschalt</kbd>+<kbd>P</kbd>) sagt Zeile, Spalte und Auswahl. Kosten: 0,26 → 0,27 ms je
+Tastendruck in der Engine (`measure_013`), 103 ms vorher wie nachher für Tippen am Ende von 1 Mio. Zeilen im
+Browser. Automatisch geprüft: das Feld in Chromium, Firefox und WebKit (`scripts/embed-e2e.mjs`), eine Komposition
+in Chromium. **Nicht** geprüft: was VoiceOver und NVDA sprechen –
+[`screenreader-check.md`](../screenreader-check.md).
+
 ## Internationalisierung (i18n)
 
 Laufzeit-i18n ohne Bibliothek (`src/app/core/i18n/i18n.ts`): Englisch (`en`) ist die Quelle, dazu fünf Übersetzungen –

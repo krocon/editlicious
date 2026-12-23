@@ -235,6 +235,9 @@ impl Extraction {
     }
 }
 
+/// Most characters of the caret's line that a frame carries for the input field (design 040).
+pub const MIRROR_CHARS: usize = 1_000;
+
 impl Session {
     pub fn new(doc: Document, id: u64) -> Self {
         let (spaces, tab) = words::detect_indent(&doc);
@@ -2246,10 +2249,52 @@ impl Session {
             }),
             read_only: self.read_only,
             follow: self.follow,
+            mirror: self.mirror(),
             snippet: self.snippet.is_some(),
             decos,
             deco_column: self.decos.has_symbols(),
         }
+    }
+
+    /// The line of the caret for the input field (design 040): at most [`MIRROR_CHARS`]
+    /// characters, of a longer line the window around the caret. Nothing here grows with the
+    /// file or with the line.
+    fn mirror(&self) -> Option<model::Mirror> {
+        if self.cursors.len() != 1 || self.block.is_some() {
+            return None;
+        }
+        let c = self.cursors[0];
+        let line = c.head.line;
+        let len = self.doc.line_len(line);
+        let start = if len <= MIRROR_CHARS {
+            0
+        } else {
+            c.head
+                .ch
+                .saturating_sub(MIRROR_CHARS / 2)
+                .min(len - MIRROR_CHARS)
+        };
+        let end = len.min(start + MIRROR_CHARS);
+        let text = self.doc.line_slice(line, start, end);
+        // where a position of the document is in `text`, in UTF-16 units
+        let at = |p: Pos| -> usize {
+            if p.line < line {
+                return 0;
+            }
+            let chars = if p.line > line {
+                end - start
+            } else {
+                p.ch.clamp(start, end) - start
+            };
+            text.chars().take(chars).map(char::len_utf16).sum()
+        };
+        Some(model::Mirror {
+            line,
+            start,
+            anchor: at(c.anchor),
+            head: at(c.head),
+            text,
+        })
     }
 
     /// The markers of the page in the lines `first..end` (design 029 E4): each line gets its

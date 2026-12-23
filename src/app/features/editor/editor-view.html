@@ -324,7 +324,9 @@
   [class.composing]="composing()"
   [style.left.px]="textLeft() + caretXY().x"
   [style.top.px]="caretXY().y"
-  [attr.aria-label]="texts.label"
+  [attr.aria-label]="label() || texts.label"
+  aria-multiline="true"
+  [attr.aria-readonly]="frame()?.readOnly ? 'true' : null"
   [attr.aria-controls]="completionBox() ? uid + 'completion-list' : null"
   [attr.aria-activedescendant]="
     completionBox() ? uid + 'completion-' + completionBox()!.active : null
@@ -342,13 +344,14 @@
   autocomplete="off"
   spellcheck="false"
   wrap="off"
-  (input)="onInput($event)"
+  (beforeinput)="onBeforeInput()"
+  (input)="onInput()"
   (compositionstart)="onCompositionStart()"
   (compositionend)="onCompositionEnd($event)"
   (paste)="onPaste($event)"
   (copy)="onClipboard($event, false)"
   (cut)="onClipboard($event, true)"
-  (focus)="focused.set(true)"
+  (focus)="onFocus()"
   (blur)="focused.set(false)"
 ></textarea>
 <div class="sr-only" aria-live="polite">{{ status() }}</div>

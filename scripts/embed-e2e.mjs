@@ -180,6 +180,24 @@ async function startCases(name) {
         await page.waitForTimeout(200);
         const value = await page.evaluate(() => document.getElementById('x').getValue());
         check(value === 'typed hello\nworld', `${label}: text shows and typing works (${JSON.stringify(value)})`);
+        // for a screen reader (prompt 040): the input field holds the line of the caret, and
+        // moving the caret brings the other line – in every browser engine
+        const field = () =>
+          page.evaluate(() => {
+            const t = document.getElementById('x').shadowRoot.querySelector('textarea');
+            return [t.value, t.selectionStart, t.selectionEnd, t.getAttribute('aria-multiline')];
+          });
+        const first = await field();
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Shift+ArrowLeft');
+        await page.keyboard.type('X');
+        await page.waitForTimeout(200);
+        const second = await field();
+        const after = await page.evaluate(() => document.getElementById('x').getValue());
+        check(
+          first.join() === 'typed hello,6,6,true' && second.join() === 'worlX,5,5,true' && after === 'typed hello\nworlX',
+          `${label}: the input field mirrors the caret's line (${JSON.stringify([first, second, after])})`,
+        );
       }
       await page.close();
     }
@@ -248,6 +266,38 @@ try {
   await page.keyboard.press('Escape');
   const n = await page.evaluate(() => document.getElementById('a').find('fn'));
   check(n.total >= 1, `find() counts ${n.total}`);
+
+  // for a screen reader (prompt 040): the accessibility tree has a text box with the line of the
+  // caret, named by the page; a composition (IME) still types
+  const a11y = await page.evaluate(async () => {
+    const c = document.getElementById('c');
+    const before = await c.getValue();
+    c.setAttribute('aria-label', 'SQL of the report');
+    await c.setValue('select 1\nfrom dual');
+    await c.goTo(2, 6);
+    c.focus();
+    await c.runCommand({ type: 'frame' });
+    await new Promise((r) => setTimeout(r, 100));
+    const t = c.shadowRoot.querySelector('textarea');
+    return { before, label: t.getAttribute('aria-label'), value: t.value, at: t.selectionStart };
+  });
+  const tree = await page.locator('#c').ariaSnapshot();
+  check(a11y.label === 'SQL of the report' && a11y.value === 'from dual' && a11y.at === 5, `the input field: named by the page, the caret's line, the caret (${JSON.stringify(a11y)})`);
+  check(/textbox "SQL of the report".*from dual/.test(tree), `the accessibility tree has the text box with the line (${JSON.stringify(tree.slice(0, 200))})`);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.imeSetComposition', { text: 'に', selectionStart: 1, selectionEnd: 1 });
+  await cdp.send('Input.imeSetComposition', { text: '日本', selectionStart: 2, selectionEnd: 2 });
+  await cdp.send('Input.insertText', { text: '日本' });
+  await page.waitForTimeout(200);
+  const composed = await page.evaluate(async () => {
+    const c = document.getElementById('c');
+    const value = await c.getValue();
+    const field = c.shadowRoot.querySelector('textarea').value;
+    c.removeAttribute('aria-label');
+    return { value, field };
+  });
+  check(composed.value === 'select 1\nfrom 日本dual' && composed.field === 'from 日本dual', `a composition types once and the field shows the line again (${JSON.stringify(composed)})`);
+  await page.evaluate((before) => document.getElementById('c').setValue(before), a11y.before);
 
   // format and minify JSON (prompt 039): the same actions as in the app
   const fmt = await page.evaluate(async () => {

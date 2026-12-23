@@ -2,7 +2,7 @@
 
 > **Slug:** `screenreader` · **Herkunft:** Durchsicht vom 23.12.2026, Punkt 10 · **Braucht:** 003, 025, 035
 > (Vertragstests) · **Umfang:** M
-> Lies zuerst [000-arbeitsweise.md](000-arbeitsweise.md).
+> Lies zuerst [000-arbeitsweise.md](../000-arbeitsweise.md).
 
 ## Ziel
 

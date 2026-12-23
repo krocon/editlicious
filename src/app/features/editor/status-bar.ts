@@ -108,7 +108,9 @@ import { EDITOR_TEXTS } from './editor-texts';
   `,
   styleUrl: './status-bar.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { role: 'status', '[attr.aria-label]': 't.status' },
+  // a group, not a live region: the position changes with every key and would be said each time
+  // (design 040) – `edit.announcePosition` says it on request
+  host: { role: 'group', '[attr.aria-label]': 't.status' },
 })
 export class StatusBar {
   readonly frame = input<Frame | null>(null);

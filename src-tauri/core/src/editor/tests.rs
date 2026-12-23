@@ -3685,3 +3685,103 @@ fn format_knows_xml_by_its_first_character_and_keeps_every_character_of_text() {
     reformat(&mut s, true);
     assert_eq!(text(&s), xml);
 }
+
+// ---------------------------------------------------------------- the caret's line for screen readers (040)
+
+#[test]
+fn the_frame_carries_the_line_of_the_caret_with_its_selection() {
+    let mut s = session("first\nlet é = 😀;\n\nlast");
+    put(&mut s, 1, 4);
+    let m = run(&mut s, Command::Frame).mirror.unwrap();
+    assert_eq!((m.line, m.start, m.text.as_str()), (1, 0, "let é = 😀;"));
+    assert_eq!((m.anchor, m.head), (4, 4));
+    // a selection, counted as a text field counts (the emoji is two units)
+    run(
+        &mut s,
+        Command::Select {
+            sels: vec![Sel {
+                anchor: Pos::new(1, 10),
+                head: Pos::new(1, 4),
+            }],
+        },
+    );
+    let m = run(&mut s, Command::Frame).mirror.unwrap();
+    assert_eq!((m.anchor, m.head), (11, 4));
+    // a selection that reaches into other lines ends at the borders of the line
+    run(
+        &mut s,
+        Command::Select {
+            sels: vec![Sel {
+                anchor: Pos::new(0, 2),
+                head: Pos::new(1, 3),
+            }],
+        },
+    );
+    let m = run(&mut s, Command::Frame).mirror.unwrap();
+    assert_eq!((m.line, m.anchor, m.head), (1, 0, 3));
+    run(
+        &mut s,
+        Command::Select {
+            sels: vec![Sel {
+                anchor: Pos::new(3, 1),
+                head: Pos::new(1, 3),
+            }],
+        },
+    );
+    let m = run(&mut s, Command::Frame).mirror.unwrap();
+    assert_eq!(
+        (m.anchor, m.head),
+        ("let é = 😀;".encode_utf16().count(), 3)
+    );
+    // an empty line; typing shows at once
+    put(&mut s, 2, 0);
+    let m = run(&mut s, Command::Frame).mirror.unwrap();
+    assert_eq!((m.line, m.text.as_str(), m.head), (2, "", 0));
+    let m = run(&mut s, Command::Type { text: "ab".into() })
+        .mirror
+        .unwrap();
+    assert_eq!((m.text.as_str(), m.anchor, m.head), ("ab", 2, 2));
+}
+
+#[test]
+fn the_mirror_is_bounded_and_does_not_need_the_line_in_view() {
+    // a long line: a window around the caret that moves along
+    let long: String = (0..50_000)
+        .map(|i| char::from(b'a' + (i % 26) as u8))
+        .collect();
+    let mut s = session(&format!("{long}\n{}", "x\n".repeat(500)));
+    put(&mut s, 0, 0);
+    let m = run(&mut s, Command::Frame).mirror.unwrap();
+    assert_eq!(
+        (m.start, m.text.chars().count(), m.head),
+        (0, MIRROR_CHARS, 0)
+    );
+    put(&mut s, 0, 20_000);
+    let m = run(&mut s, Command::Frame).mirror.unwrap();
+    assert_eq!(m.start, 20_000 - MIRROR_CHARS / 2);
+    assert_eq!(m.text.chars().count(), MIRROR_CHARS);
+    assert_eq!(m.head, MIRROR_CHARS / 2);
+    assert_eq!(m.text, long[m.start..m.start + MIRROR_CHARS]);
+    put(&mut s, 0, 50_000);
+    let m = run(&mut s, Command::Frame).mirror.unwrap();
+    assert_eq!((m.start, m.head), (50_000 - MIRROR_CHARS, MIRROR_CHARS));
+    // the view scrolls away: the caret's line still comes along
+    put(&mut s, 2, 1);
+    let f = run(
+        &mut s,
+        Command::Scroll {
+            lines: 400.0,
+            cells: 0.0,
+        },
+    );
+    assert!(f.top > 100.0);
+    assert_eq!(f.mirror.unwrap().line, 2);
+    // several cursors or a block selection: nothing to mirror – the view announces instead
+    run(
+        &mut s,
+        Command::Select {
+            sels: vec![Sel::caret(Pos::new(1, 0)), Sel::caret(Pos::new(2, 0))],
+        },
+    );
+    assert_eq!(run(&mut s, Command::Frame).mirror, None);
+}

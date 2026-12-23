@@ -345,6 +345,25 @@ via the edit log; the frame only carries visible ones (`Frame.decos`, `FrameLine
 007/019 keep their own commands). Drawn with CSS (wavy underline via `text-decoration`, tint via `color-mix`), colours
 `--ed-mark-*`. 100,000 markers: +0.5 ms per keystroke, scrolling unchanged.
 
+## Screen readers (040)
+
+The editor draws its text itself (hidden from assistive technology); what a screen reader gets is the input field.
+It holds **the line of the caret** with caret and selection: `Frame.mirror` (`line`, `start`, `text`, `anchor`,
+`head` in UTF-16 units) – at most 1,000 characters, of a long line the window around the caret, and also when the
+line is out of view. Line, word, character and braille then come from the screen reader's own means. With several
+cursors or a block selection there is no mirror; their number is announced in the live region.
+The field is no editor of its own: input is taken from **what changed in the field** (`features/editor/
+field-input.ts`: typing at the caret → `type`, a character beside it → `backspace`/`delete`, anything else – a
+word corrected by dictation, an accent chosen from a held key – → `replaceRange` at the place the field stands
+for). The field is written only when no command is on its way and no composition is open (a frame in between is
+older than what was typed since); a composition starts in an empty field as before. `aria-multiline`,
+`aria-readonly`, the `aria-label` of the embedding element reaches the field; the status bar is a group, not a
+live region; `view.announcePosition` (<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>) says line, column and
+selection. Cost: 0.26 → 0.27 ms per keystroke in the engine (`measure_013`), 103 ms before and after for typing at
+the end of 1M lines in the browser. Checked automatically: the field in Chromium, Firefox and WebKit
+(`scripts/embed-e2e.mjs`), a composition in Chromium. **Not** checked: what VoiceOver and NVDA speak –
+[`screenreader-check.md`](screenreader-check.md) (in German).
+
 ## Internationalisation (i18n)
 
 Runtime i18n without an external library (`src/app/core/i18n/i18n.ts`): English (`en`) is the source, alongside five

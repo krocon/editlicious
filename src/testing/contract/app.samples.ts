@@ -283,6 +283,13 @@ export const PLAYBACK_EVENTS = [
       ],
       "markerWords": [],
       "maxWidth": 3,
+      "mirror": {
+        "anchor": 0,
+        "head": 0,
+        "line": 0,
+        "start": 0,
+        "text": "one"
+      },
       "multi": false,
       "notice": null,
       "overwrite": false,

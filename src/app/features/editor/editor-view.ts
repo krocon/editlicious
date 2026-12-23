@@ -27,6 +27,7 @@ import { DocumentsStore } from '../documents/documents.store';
 import { describeFsError, toFsError } from '../../core/errors/fs-error';
 import { ActionService } from '../../core/actions/action.service';
 import { ACTIONS } from '../../core/actions/action-catalog';
+import { fieldEdit, inputCommand } from './field-input';
 import { EDITOR_TEXTS, noticeText } from './editor-texts';
 import { FindBar } from '../find/find-bar';
 import { VIEW_ONLY_COMMANDS } from '../recording/recording.store';
@@ -94,6 +95,8 @@ export class EditorView {
   readonly docId = input.required<number>();
   /** Changes when the document was replaced underneath (reload) – draw again. */
   readonly refresh = input(0);
+  /** The name of the text for a screen reader (the web component: its `aria-label`). */
+  readonly label = input<string | null>(null);
   /** Every frame (dirty state, caret, scroll for tabs and the session). */
   readonly frameChange = output<Frame>();
   /** A click on a marker of the page or its gutter symbol (design 029). */
@@ -623,6 +626,7 @@ export class EditorView {
             !!this.frame()?.snippet,
         },
         'goto.line': { run: () => this.gotoOpen.set(true) },
+        'view.announcePosition': { run: () => this.announcePosition() },
         'view.language': { run: () => void this.chooseLanguage() },
         'file.lineEnding': { run: () => void this.chooseLineEnding() },
         'edit.copyHtml': { run: () => void this.copyHtml(false) },
@@ -929,6 +933,18 @@ export class EditorView {
   // ---------------------------------------------------------------- command plumbing
 
   private send(cmd: Command): Promise<unknown> {
+    // the input field is written again when the last command on its way is answered: a frame
+    // in between is older than what was typed since (design 040)
+    this.pending += 1;
+    const done = this.queue(cmd);
+    void done.finally(() => {
+      this.pending -= 1;
+      this.syncField();
+    });
+    return done;
+  }
+
+  private queue(cmd: Command): Promise<unknown> {
     const id = this.docId();
     // a playback types here: only the view may change (design 015 E10)
     if (this.rec?.isPlaying(id) && !VIEW_ONLY_COMMANDS.has(cmd.type)) return this.chain;
@@ -984,9 +1000,35 @@ export class EditorView {
       this.completionIndex.set(0);
     }
     this.frame.set(f);
+    this.syncField();
+    this.announceCursors(f);
     this.frameChange.emit(f);
     if (f.approxHighlight) this.refreshSoon();
     if (f.notice) this.onNotice(f.notice);
+  }
+
+  private cursorsSaid = 1;
+
+  /** Several cursors have no line to mirror: their number is said when it changes (040). */
+  private announceCursors(f: Frame): void {
+    const n = f.mirror ? 1 : Math.max(2, f.carets.length);
+    if (n !== this.cursorsSaid) {
+      this.cursorsSaid = n;
+      this.status.set(n > 1 ? this.texts.cursors(n) : this.texts.oneCursor);
+    }
+  }
+
+  /** `view.announcePosition`: line, column and selection for the screen reader (040). */
+  private announcePosition(): void {
+    const f = this.frame();
+    if (!f) return;
+    const t = this.texts;
+    const parts = [t.caretAt(f.caretLine + 1, f.caretCh + 1)];
+    if (f.carets.length > 1) parts.push(t.cursors(f.carets.length));
+    if (f.selChars > 0) parts.push(t.selected(f.selChars, f.selLines));
+    const text = parts.join(', ');
+    // the same words again are said again
+    this.status.set(this.status() === text ? `${text}\u200b` : text);
   }
 
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1055,23 +1097,95 @@ export class EditorView {
 
   // ---------------------------------------------------------------- keyboard & text input
 
-  protected onInput(e: Event): void {
-    if (this.composing()) return;
-    const el = e.target as HTMLTextAreaElement;
-    const text = el.value;
-    el.value = '';
-    if (text) void this.send({ type: 'type', text });
+  /**
+   * The input field holds the line of the caret (design 040): a screen reader reads line, word
+   * and character there with its own means, a braille display shows it. What the field held
+   * after the last frame or the last input:
+   */
+  private fieldText = '';
+  private fieldSel: [number, number] = [0, 0];
+  private fieldMirror: { line: number; start: number } | null = null;
+  /** Commands on their way: the field is written again when the last one is answered. */
+  private pending = 0;
+
+  /** Writes the caret's line and the selection into the field – only what differs. */
+  private syncField(): void {
+    if (this.composing() || this.pending > 0) return;
+    const el = this.input().nativeElement;
+    const m = this.frame()?.mirror ?? null;
+    const text = m?.text ?? '';
+    if (el.value !== text) el.value = text;
+    // (what the field gives back is what the next input is compared with)
+    this.fieldText = el.value;
+    this.fieldMirror = m && { line: m.line, start: m.start };
+    const [from, to] = m ? [Math.min(m.anchor, m.head), Math.max(m.anchor, m.head)] : [0, 0];
+    this.fieldSel = [from, to];
+    // a selection is set only in the focused field: elsewhere it could take the focus
+    if (!this.focused()) return;
+    const dir = m && m.head < m.anchor ? 'backward' : 'forward';
+    if (
+      el.selectionStart !== from ||
+      el.selectionEnd !== to ||
+      (from !== to && el.selectionDirection !== dir)
+    ) {
+      el.setSelectionRange(from, to, dir);
+    }
   }
 
+  protected onFocus(): void {
+    this.focused.set(true);
+    this.syncField();
+  }
+
+  /** The selection right before the field changes (dictation and the like may have moved it). */
+  protected onBeforeInput(): void {
+    if (this.composing()) return;
+    const el = this.input().nativeElement;
+    // only what we know of: a selection we did not set would not be the engine's
+    if (el.value === this.fieldText) this.fieldSel = [el.selectionStart, el.selectionEnd];
+  }
+
+  /**
+   * Something was typed, dictated or replaced in the field: what changed becomes a command of
+   * the engine (`field-input.ts`); the frame that answers writes the field again.
+   */
+  protected onInput(): void {
+    if (this.composing()) return;
+    const el = this.input().nativeElement;
+    const was = this.fieldText;
+    const sel = this.fieldSel;
+    const after: [number, number] = [el.selectionStart, el.selectionEnd];
+    const edit = fieldEdit(was, el.value, sel, after);
+    this.fieldText = el.value;
+    this.fieldSel = after;
+    if (!edit) return;
+    const cmd = inputCommand(edit, was, sel, this.fieldMirror);
+    if (cmd) void this.send(cmd);
+    else this.syncField();
+  }
+
+  /**
+   * A composition (IME, dead keys) starts in an empty field, as it always did here: the field
+   * shows itself at the caret with what is being composed, and nothing else.
+   */
   protected onCompositionStart(): void {
     this.composing.set(true);
+    const el = this.input().nativeElement;
+    el.value = '';
+    this.fieldText = '';
+    this.fieldSel = [0, 0];
+    this.fieldMirror = null;
   }
 
   protected onCompositionEnd(e: CompositionEvent): void {
     this.composing.set(false);
     const el = this.input().nativeElement;
     el.value = '';
+    this.fieldText = '';
+    this.fieldSel = [0, 0];
+    this.fieldMirror = null;
     if (e.data) void this.send({ type: 'type', text: e.data });
+    else this.syncField();
   }
 
   /** Paste from a context menu: the text comes with the event. */

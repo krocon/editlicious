@@ -439,6 +439,33 @@ its own host, so equally named variables on `<html>` alone do not reach it.
 The font is set with the attributes `font-family` and `font-size` (or, while `font-family` is not set, with
 `--font-editor` on the element).
 
+## Accessibility
+
+The editor draws its text itself; for assistive technology that drawing is hidden. What a screen reader and a
+braille display get is the input field inside the element: a multi-line text box that always holds **the line of
+the caret** (of a very long line the 1,000 characters around the caret) with the caret and the selection at their
+place. Line, word and character are then read by the screen reader's own commands, as in any text field.
+
+- **Name the editor.** Put `aria-label` on the element – it reaches the text box inside. Two editors on a page need
+  two names.
+
+  ```html
+  <editlicious-editor aria-label="SQL of the report" language="sql"></editlicious-editor>
+  ```
+
+- `read-only` is announced (`aria-readonly`). The status bar is a group named “Status”, not a live region: it does
+  not speak with every key. `runAction('view.announcePosition')` (<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>) says
+  line, column and selection on request.
+- Several cursors and column selections have no single line: the text box is empty then and the number of cursors
+  is announced.
+- Status messages (search results, hints, the texts of your markers) go to a polite live region.
+- Everything is reachable by keyboard; the suggestion list follows the ARIA combobox pattern
+  (`aria-activedescendant`).
+- Every instance has its own ids – several editors on a page do not collide.
+
+What is tested automatically is the state of the text box in Chromium, Firefox and WebKit, not what a screen reader
+speaks. If you find something a screen reader gets wrong, please open an issue.
+
 ## Keyboard
 
 The editor's shortcuts only act while focus is inside it; keys it does not use reach your page unchanged.

@@ -91,6 +91,7 @@ export function textFrame(lines: string[], over: Partial<Frame> = {}): Frame {
     completion: null,
     readOnly: false,
     follow: false,
+    mirror: null,
     snippet: false,
     decos: [],
     decoColumn: false,
@@ -177,7 +178,8 @@ export class FakeEditorApi extends EditorApi {
     }
     const info = this.infos.get(id) ?? { ...this.nextFrame.info, id };
     const follow = this.nextFrame.follow || this.follows.has(id);
-    return Promise.resolve({ ...this.nextFrame, info, follow, readOnly: follow });
+    const readOnly = this.nextFrame.readOnly || follow;
+    return Promise.resolve({ ...this.nextFrame, info, follow, readOnly });
   }
 
   save(id: number, req: SaveRequest = {}): Promise<DocInfo> {

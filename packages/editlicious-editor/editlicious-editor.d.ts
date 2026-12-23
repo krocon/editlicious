@@ -197,6 +197,11 @@ export interface MatchCount {
   current: number;
 }
 
+/*
+ * Accessibility: put `aria-label` on the element to name the editor – it reaches the text box
+ * inside, which holds the line of the caret for screen readers (README, "Accessibility").
+ */
+
 /**
  * An engine command, e.g. `{ type: 'selectAll' }`, `{ type: 'sortLines', … }` or
  * `{ type: 'reformat', minify: false }` (format JSON/XML; `minify: true` takes the white space out).

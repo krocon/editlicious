@@ -363,6 +363,26 @@ triés qui suivent le journal des modifications ; le frame ne transporte que les
 ondulé via `text-decoration`, teinte via `color-mix`), couleurs `--ed-mark-*`. 100 000 marqueurs : +0,5 ms par frappe,
 défilement inchangé.
 
+## Lecteurs d’écran (040)
+
+L’éditeur dessine lui-même son texte (masqué pour les technologies d’assistance) ; un lecteur d’écran reçoit le
+champ de saisie. Celui-ci contient **la ligne du curseur** avec le curseur et la sélection : `Frame.mirror` (`line`,
+`start`, `text`, `anchor`, `head` en unités UTF-16) – 1000 caractères au plus, pour une longue ligne la fenêtre
+autour du curseur, même si la ligne n’est pas visible. Ligne, mot, caractère et braille viennent alors des moyens
+propres du lecteur d’écran. Avec plusieurs curseurs ou une sélection en bloc, il n’y a pas de miroir ; leur nombre
+est annoncé dans la région live.
+Le champ n’est pas un éditeur à part : la saisie est tirée de **ce qui a changé dans le champ**
+(`features/editor/field-input.ts` : taper au curseur → `type`, un caractère à côté → `backspace`/`delete`, tout le
+reste – un mot corrigé par la dictée, un accent choisi en maintenant une touche – → `replaceRange` à l’endroit que
+le champ représente). Le champ n’est écrit que lorsqu’aucune commande n’est en route et qu’aucune composition n’est
+ouverte ; une composition commence comme avant dans un champ vide. `aria-multiline`, `aria-readonly`, l’`aria-label`
+de l’élément hôte atteint le champ ; la barre d’état est un groupe, pas une région live ; `view.announcePosition`
+(<kbd>Alt</kbd>+<kbd>Maj</kbd>+<kbd>P</kbd>) dit ligne, colonne et sélection. Coût : 0,26 → 0,27 ms par frappe dans
+le moteur (`measure_013`), 103 ms avant comme après pour la frappe à la fin d’un million de lignes dans le
+navigateur. Vérifié automatiquement : le champ dans Chromium, Firefox et WebKit (`scripts/embed-e2e.mjs`), une
+composition dans Chromium. **Non** vérifié : ce que disent VoiceOver et NVDA –
+[`screenreader-check.md`](../screenreader-check.md) (en allemand).
+
 ## Internationalisation (i18n)
 
 Internationalisation à l'exécution sans bibliothèque externe (`src/app/core/i18n/i18n.ts`) : l'anglais (`en`) sert de

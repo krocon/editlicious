@@ -193,6 +193,8 @@ export const ACTIONS: readonly ActionDef[] = [
     palette: false,
   },
   { id: 'goto.line', label: 'Go to line…', context: 'editor' },
+  // for screen readers (design 040): line, column and selection are said
+  { id: 'view.announcePosition', label: 'Announce position', context: 'editor' },
   // lines, case, cursors, markers (design 007)
   E('edit.sortAsc', 'Sort lines', { type: 'sortLines', options: { ignoreCase: true } }),
   E('edit.sortDesc', 'Sort lines descending', {

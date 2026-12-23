@@ -510,6 +510,24 @@ pub struct CaretXY {
     pub x: usize,
 }
 
+/// The line of the caret as the input field of the view holds it (design 040): a screen reader
+/// reads line, word and character there with its own means. Never more than
+/// [`MIRROR_CHARS`](super::MIRROR_CHARS) characters – of a long line a window around the caret.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Mirror {
+    /// 0-based line of the caret.
+    pub line: usize,
+    /// The character of the line `text` starts at (0 unless the line is long).
+    pub start: usize,
+    pub text: String,
+    /// The selection inside `text`, counted in UTF-16 units as a text field counts: where it
+    /// began and where the caret is (equal: no selection). A selection that reaches into other
+    /// lines ends at the start or the end of `text`.
+    pub anchor: usize,
+    pub head: usize,
+}
+
 /// Everything the UI needs to draw the editor (design 003 E1).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -574,6 +592,9 @@ pub struct Frame {
     pub read_only: bool,
     /// The session follows the end of its file (design 038 B).
     pub follow: bool,
+    /// The line of the caret for the input field of the view, where a screen reader reads it
+    /// (design 040) – `None` with several cursors or a block selection.
+    pub mirror: Option<Mirror>,
     /// A snippet is being filled in: Tab goes to the next placeholder, Escape ends it (030).
     pub snippet: bool,
     /// The markers of the page in view (design 029); the lines point into this list.

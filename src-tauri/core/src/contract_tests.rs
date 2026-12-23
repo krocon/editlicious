@@ -134,6 +134,13 @@ fn frame() -> Frame {
         }),
         read_only: true,
         follow: true,
+        mirror: Some(crate::editor::model::Mirror {
+            line: 6,
+            start: 0,
+            text: "let é = 😀;".into(),
+            anchor: 4,
+            head: 9,
+        }),
         snippet: true,
         decos: vec![DecoInfo {
             owner: "lint".into(),

@@ -352,6 +352,25 @@ podążające za dziennikiem edycji; klatka zawiera tylko widoczne (`Frame.decos
 z 007/019 zachowują własne polecenia). Rysowane w CSS (falowane podkreślenie przez `text-decoration`, barwienie przez
 `color-mix`), kolory `--ed-mark-*`. 100 000 znaczników: +0,5 ms na klawisz, przewijanie bez zmian.
 
+## Czytniki ekranu (040)
+
+Edytor sam rysuje swój tekst (ukryty dla technologii wspomagających); czytnik ekranu dostaje pole wprowadzania.
+Zawiera ono **wiersz kursora** z kursorem i zaznaczeniem: `Frame.mirror` (`line`, `start`, `text`, `anchor`, `head`
+w jednostkach UTF-16) – najwyżej 1000 znaków, w długim wierszu okno wokół kursora, także gdy wiersza nie widać.
+Wiersz, słowo, znak i brajl pochodzą wtedy z własnych środków czytnika. Przy kilku kursorach lub zaznaczeniu
+blokowym nie ma lustra; ich liczba jest ogłaszana w regionie live.
+Pole nie jest osobnym edytorem: wprowadzanie bierze się z tego, **co zmieniło się w polu**
+(`features/editor/field-input.ts`: pisanie przy kursorze → `type`, znak obok → `backspace`/`delete`, wszystko inne –
+słowo poprawione przez dyktowanie, akcent wybrany z menu przytrzymanego klawisza – → `replaceRange` w miejscu,
+które pole reprezentuje). Pole jest zapisywane tylko wtedy, gdy żadne polecenie nie jest w drodze i nie trwa
+kompozycja; kompozycja zaczyna się jak dotąd w pustym polu. `aria-multiline`, `aria-readonly`, `aria-label`
+elementu osadzającego trafia do pola; pasek stanu jest grupą, nie regionem live; `view.announcePosition`
+(<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>) podaje wiersz, kolumnę i zaznaczenie. Koszt: 0,26 → 0,27 ms na
+naciśnięcie klawisza w silniku (`measure_013`), 103 ms przed i po przy pisaniu na końcu miliona wierszy w
+przeglądarce. Sprawdzane automatycznie: pole w Chromium, Firefoksie i WebKicie (`scripts/embed-e2e.mjs`),
+kompozycja w Chromium. **Nie** sprawdzono: co mówią VoiceOver i NVDA –
+[`screenreader-check.md`](../screenreader-check.md) (po niemiecku).
+
 ## Internacjonalizacja (i18n)
 
 Internacjonalizacja w czasie działania bez zewnętrznej biblioteki (`src/app/core/i18n/i18n.ts`): źródłem jest język

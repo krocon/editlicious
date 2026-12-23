@@ -222,6 +222,178 @@ describe('EditorView', () => {
     expect(api.sent('type')).toEqual([{ type: 'type', text: '日本' }]);
   });
 
+  describe('the input field holds the line of the caret for screen readers (design 040)', () => {
+    const mirror = (text: string, anchor: number, head = anchor, line = 3, start = 0) => ({
+      line,
+      start,
+      text,
+      anchor,
+      head,
+    });
+    /** Any command brings the next frame of the fake. */
+    async function frame(
+      ctx: Awaited<ReturnType<typeof setup>>,
+      over: Parameters<typeof textFrame>[1],
+    ) {
+      ctx.api.nextFrame = textFrame(['x'], over);
+      ctx.el
+        .querySelector('textarea')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      await flush();
+      await ctx.fixture.whenStable();
+    }
+
+    it('shows the line and the selection after the caret moved', async () => {
+      const ctx = await setup();
+      const input = ctx.el.querySelector('textarea')!;
+      input.focus();
+      await frame(ctx, { mirror: mirror('let é = 😀;', 4) });
+      expect(input.value).toBe('let é = 😀;');
+      expect([input.selectionStart, input.selectionEnd]).toEqual([4, 4]);
+      // a selection from right to left, counted as the field counts
+      await frame(ctx, { mirror: mirror('let é = 😀;', 11, 4) });
+      expect([input.selectionStart, input.selectionEnd, input.selectionDirection]).toEqual([
+        4,
+        11,
+        'backward',
+      ]);
+      // an empty line; a line out of view is no different (the frame carries it)
+      await frame(ctx, { mirror: mirror('', 0, 0, 900) });
+      expect(input.value).toBe('');
+      // a window of a long line
+      const win = 'x'.repeat(1000);
+      await frame(ctx, { mirror: mirror(win, 500, 500, 0, 19500) });
+      expect(input.value).toHaveLength(1000);
+      expect(input.selectionStart).toBe(500);
+    });
+
+    it('takes what is typed from what changed in the field, and the frame writes it again', async () => {
+      const ctx = await setup();
+      const { api, fixture } = ctx;
+      const input = ctx.el.querySelector('textarea')!;
+      input.focus();
+      await frame(ctx, { mirror: mirror('hello', 5) });
+      // the browser has put the character into the field
+      api.nextFrame = textFrame(['x'], { mirror: mirror('hello!', 6) });
+      input.value = 'hello!';
+      input.setSelectionRange(6, 6);
+      input.dispatchEvent(new Event('input'));
+      await flush();
+      await fixture.whenStable();
+      expect(api.sent('type')).toEqual([{ type: 'type', text: '!' }]);
+      expect(input.value).toBe('hello!');
+      expect(input.selectionStart).toBe(6);
+      // a word corrected by dictation: a replacement at its place
+      input.dispatchEvent(new Event('beforeinput'));
+      input.value = 'hallo!';
+      input.setSelectionRange(5, 5);
+      input.dispatchEvent(new Event('input'));
+      await flush();
+      expect(api.sent('replaceRange')).toEqual([
+        {
+          type: 'replaceRange',
+          from: { line: 3, ch: 1 },
+          to: { line: 3, ch: 2 },
+          text: 'a',
+          caret: true,
+        },
+      ]);
+      // what the engine made of it is what the field shows
+      expect(input.value).toBe('hello!');
+    });
+
+    it('does not write an older frame over what was typed since', async () => {
+      const ctx = await setup();
+      const { api } = ctx;
+      const input = ctx.el.querySelector('textarea')!;
+      input.focus();
+      await frame(ctx, { mirror: mirror('a', 1) });
+      // two keys faster than the frames come back: the engine answers each with its own frame
+      const answers = [mirror('ab', 2), mirror('abc', 3)];
+      const seen: string[] = [];
+      const command = api.command.bind(api);
+      vi.spyOn(api, 'command').mockImplementation((id, cmd) => {
+        // what the field holds when the engine is asked: never an older frame
+        seen.push(input.value);
+        api.nextFrame = textFrame(['x'], { mirror: answers.shift() ?? mirror('abc', 3) });
+        return command(id, cmd);
+      });
+      input.value = 'ab';
+      input.setSelectionRange(2, 2);
+      input.dispatchEvent(new Event('input'));
+      input.value = 'abc';
+      input.setSelectionRange(3, 3);
+      input.dispatchEvent(new Event('input'));
+      await flush();
+      await flush();
+      expect(api.sent('type')).toEqual([
+        { type: 'type', text: 'b' },
+        { type: 'type', text: 'c' },
+      ]);
+      // the frame of the first key ("ab") was shown while the second was on its way
+      expect(seen).toEqual(['abc', 'abc']);
+      expect(input.value).toBe('abc');
+      expect(input.selectionStart).toBe(3);
+    });
+
+    it('starts a composition in an empty field and mirrors again when it ends', async () => {
+      const ctx = await setup();
+      const { api, fixture } = ctx;
+      const input = ctx.el.querySelector('textarea')!;
+      input.focus();
+      await frame(ctx, { mirror: mirror('日本', 2) });
+      input.dispatchEvent(new CompositionEvent('compositionstart'));
+      expect(input.value).toBe('');
+      input.value = 'に';
+      input.dispatchEvent(new Event('input'));
+      // a frame while composing (the highlighter catching up) leaves the field alone
+      await ctx.fixture.componentInstance.run({ type: 'frame' });
+      expect(input.value).toBe('に');
+      api.nextFrame = textFrame(['x'], { mirror: mirror('日本語', 3) });
+      input.dispatchEvent(new CompositionEvent('compositionend', { data: '語' }));
+      await flush();
+      await fixture.whenStable();
+      expect(api.sent('type')).toEqual([{ type: 'type', text: '語' }]);
+      expect(input.value).toBe('日本語');
+    });
+
+    it('says read-only, takes the name of the host, announces cursors and the position', async () => {
+      const ctx = await setup();
+      const { fixture, el } = ctx;
+      const input = el.querySelector('textarea')!;
+      const said = () => el.querySelector('[aria-live]')!.textContent;
+      expect(input.getAttribute('aria-multiline')).toBe('true');
+      expect(input.getAttribute('aria-readonly')).toBeNull();
+      expect(input.getAttribute('aria-label')).toBe('Text editor');
+      fixture.componentRef.setInput('label', 'SQL of the report');
+      await frame(ctx, { readOnly: true, mirror: mirror('select 1', 0) });
+      expect(input.getAttribute('aria-readonly')).toBe('true');
+      expect(input.getAttribute('aria-label')).toBe('SQL of the report');
+      // several cursors: nothing to mirror, their number is said once
+      const carets = [
+        { line: 0, cell: 0 },
+        { line: 1, cell: 0 },
+        { line: 2, cell: 0 },
+      ];
+      await frame(ctx, { mirror: null, carets });
+      expect(input.value).toBe('');
+      expect(said()).toBe('3 cursors');
+      await frame(ctx, { mirror: mirror('one', 1) });
+      expect(said()).toBe('One cursor');
+      // "announce position": line, column, selection
+      await frame(ctx, {
+        mirror: mirror('one', 0, 3),
+        caretLine: 11,
+        caretCh: 3,
+        selChars: 3,
+        selLines: 1,
+      });
+      TestBed.inject(ActionService).run('view.announcePosition');
+      await fixture.whenStable();
+      expect(said()).toBe('Line 12, column 4, 3 selected');
+    });
+  });
+
   it('clicks become line/cell positions', async () => {
     const { api, el, fixture } = await setup();
     const text = el.querySelector('.text')!;

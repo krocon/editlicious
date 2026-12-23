@@ -246,6 +246,7 @@ function uiLanguageAttribute(v: unknown): EmbedUiLanguage {
         class="editor"
         [docId]="id"
         [refresh]="refresh()"
+        [label]="ariaLabel()"
         (frameChange)="onFrame($event)"
         (decoClick)="onMarkerClick($event)"
       />
@@ -334,6 +335,11 @@ export class EditliciousEditor {
   private readonly actions = inject(ActionService);
   private readonly find_ = inject(FindStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  /**
+   * The `aria-label` of the element: the name of the text for a screen reader (design 040). It
+   * reaches the input field inside – the element itself is no control.
+   */
+  protected readonly ariaLabel = signal<string | null>(null);
   private readonly destroyRef = inject(DestroyRef);
   private readonly domEvents = inject(EMIT_DOM_EVENTS);
   private readonly view = viewChild(EditorView);
@@ -392,6 +398,15 @@ export class EditliciousEditor {
       if (l !== 'auto' && l !== 'system') useLanguage(l);
       else untracked(() => useLanguage(systemLanguage()));
     });
+    // the page names the editor with `aria-label` on the element, also later
+    this.ariaLabel.set(this.host.getAttribute('aria-label'));
+    if (typeof MutationObserver !== 'undefined') {
+      const seen = new MutationObserver(() =>
+        this.ariaLabel.set(this.host.getAttribute('aria-label')),
+      );
+      seen.observe(this.host, { attributes: true, attributeFilter: ['aria-label'] });
+      this.destroyRef.onDestroy(() => seen.disconnect());
+    }
     afterNextRender(() => {
       const target = this.host.shadowRoot ?? this.host;
       const detach = dispatcher.attach(target, { contextMenu: false });

@@ -101,6 +101,7 @@ const FIXED: Record<string, string> = {
   'find.prev': 'Rückwärts suchen',
   'edit.escape': 'Suche schließen / zurück zu einem Cursor',
   'goto.line': 'Gehe zu Zeile …',
+  'view.announcePosition': 'Position ansagen',
   'edit.sortAsc': 'Zeilen sortieren',
   'edit.sortDesc': 'Zeilen absteigend sortieren',
   'edit.sortNumeric': 'Zeilen nach Zahl sortieren',

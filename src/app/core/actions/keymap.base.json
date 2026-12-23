@@ -87,6 +87,7 @@
     "Mod+j": "edit.joinLines",
     "Mod+/": "edit.toggleComment",
     "Alt+Shift+f": "edit.format",
+    "Alt+Shift+p": "view.announcePosition",
     "Mod+d": "edit.addNextOccurrence",
     "Mod+Shift+F7": "edit.toggleMarker",
     "Mod+Shift+F8": "edit.clearMarkers",

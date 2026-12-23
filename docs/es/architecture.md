@@ -356,6 +356,26 @@ ordenados que acompañan las ediciones vía registro de cambios; el frame solo t
 ondulado con `text-decoration`, matiz con `color-mix`), colores `--ed-mark-*`. 100 000 marcadores: +0,5 ms por
 pulsación, el desplazamiento no cambia.
 
+## Lectores de pantalla (040)
+
+El editor dibuja su propio texto (oculto para la tecnología de asistencia); un lector de pantalla recibe el campo
+de entrada. Este contiene **la línea del cursor** con el cursor y la selección: `Frame.mirror` (`line`, `start`,
+`text`, `anchor`, `head` en unidades UTF-16) – como mucho 1000 caracteres, en una línea larga la ventana alrededor
+del cursor, también cuando la línea no está a la vista. Línea, palabra, carácter y braille salen entonces de los
+medios propios del lector de pantalla. Con varios cursores o una selección en bloque no hay espejo; su número se
+anuncia en la región viva.
+El campo no es un editor propio: la entrada se toma de **lo que cambió en el campo**
+(`features/editor/field-input.ts`: escribir en el cursor → `type`, un carácter al lado → `backspace`/`delete`, todo
+lo demás – una palabra corregida por el dictado, un acento elegido al mantener una tecla – → `replaceRange` en el
+lugar que el campo representa). El campo solo se escribe cuando no hay ningún comando en camino ni una composición
+abierta; una composición empieza como antes en un campo vacío. `aria-multiline`, `aria-readonly`, el `aria-label`
+del elemento anfitrión llega al campo; la barra de estado es un grupo, no una región viva;
+`view.announcePosition` (<kbd>Alt</kbd>+<kbd>Mayús</kbd>+<kbd>P</kbd>) dice línea, columna y selección. Coste: 0,26 →
+0,27 ms por pulsación en el motor (`measure_013`), 103 ms antes y después al escribir al final de un millón de
+líneas en el navegador. Comprobado automáticamente: el campo en Chromium, Firefox y WebKit
+(`scripts/embed-e2e.mjs`), una composición en Chromium. **No** comprobado: lo que dicen VoiceOver y NVDA –
+[`screenreader-check.md`](../screenreader-check.md) (en alemán).
+
 ## Internacionalización (i18n)
 
 Internacionalización en tiempo de ejecución sin biblioteca externa (`src/app/core/i18n/i18n.ts`): inglés (`en`) es la

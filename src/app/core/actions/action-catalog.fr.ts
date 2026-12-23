@@ -101,6 +101,7 @@ const FIXED: Record<string, string> = {
   'find.prev': 'Occurrence précédente',
   'edit.escape': 'Fermer la recherche / revenir à un seul curseur',
   'goto.line': 'Aller à la ligne…',
+  'view.announcePosition': 'Annoncer la position',
   'edit.sortAsc': 'Trier les lignes',
   'edit.sortDesc': 'Trier les lignes par ordre décroissant',
   'edit.sortNumeric': 'Trier les lignes par nombre',

@@ -188,6 +188,13 @@ export const FRAME = {
     null
   ],
   "maxWidth": 120,
+  "mirror": {
+    "anchor": 4,
+    "head": 9,
+    "line": 6,
+    "start": 0,
+    "text": "let é = 😀;"
+  },
   "multi": true,
   "notice": "sort_too_large",
   "overwrite": true,
@@ -269,6 +276,13 @@ export const FRAME_BARE = {
   "lines": [],
   "markerWords": [],
   "maxWidth": 120,
+  "mirror": {
+    "anchor": 4,
+    "head": 9,
+    "line": 6,
+    "start": 0,
+    "text": "let é = 😀;"
+  },
   "multi": true,
   "notice": null,
   "overwrite": true,

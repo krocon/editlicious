@@ -60,6 +60,21 @@ export interface OpenHow {
 }
 
 /**
+ * The line of the caret as the input field holds it (Rust `Mirror`, design 040): at most 1000
+ * characters – of a long line the window around the caret.
+ */
+export interface Mirror {
+  /** 0-based line of the caret. */
+  line: number;
+  /** The character of the line `text` starts at. */
+  start: number;
+  text: string;
+  /** The selection inside `text` in UTF-16 units: where it began and where the caret is. */
+  anchor: number;
+  head: number;
+}
+
+/**
  * What a look at the file of a document found (Rust `Refresh`, design 038 A): nothing; the
  * file grew and its new end is in the document now (not an edit); it changed in another way –
  * reload it, or ask when the document is changed; or it is gone.
@@ -419,6 +434,11 @@ export interface Frame {
   readOnly: boolean;
   /** The session follows the end of its file (design 038 B). */
   follow: boolean;
+  /**
+   * The line of the caret for the input field, where a screen reader reads it (design 040);
+   * `null` with several cursors or a block selection.
+   */
+  mirror: Mirror | null;
   /** A snippet is being filled in: Tab → next placeholder, Escape ends it (design 030). */
   snippet: boolean;
   /** The markers of the page in view (design 029). */
