@@ -133,6 +133,20 @@ NSIS (SHA-256, sellado de tiempo DigiCert). Claves en hardware/HSM (habitual hoy
 
 No requiere firma.
 
+## Dependencias y acciones fijadas (prompt 041)
+
+- **Las acciones están fijadas a commits** (`uses: owner/action@<40 hex> # versión`); `scripts/workflows.test.mjs`
+  (en `pnpm check`) rechaza lo demás, también un checkout que conserva credenciales sin hacer push y un
+  `contents: write` por encima de un job.
+- **Renovar:** Dependabot (`.github/dependabot.yml`) abre cada lunes pull requests (acciones, cargo, npm,
+  agrupadas); la CI las comprueba, Marc las fusiona. A mano: `gh api repos/<owner>/<action>/commits/<tag> --jq .sha`.
+- **Herramientas fijadas:** `scripts/install-wasm-opt.sh` (versión y SHA-256 de binaryen); `wasm-bindgen` sigue a
+  `src-tauri/wasm/Cargo.lock`.
+- **Vulnerabilidades conocidas:** el job **Weekly (known vulnerabilities)** ejecuta `cargo audit` (dos archivos lock)
+  y `pnpm audit --prod` cada lunes y a mano – nunca en un push. Excepciones con su motivo:
+  `src-tauri/.cargo/audit.toml`.
+- **Secretos de firma:** se exportan justo antes del empaquetador y se vacían justo después.
+
 ## Pendiente
 
 - **Actualización automática** (`tauri-plugin-updater`) solo tras la firma y la primera publicación pública

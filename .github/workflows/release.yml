@@ -32,8 +32,9 @@ on:
   push:
     tags: ['v*']
 
+# least privilege (prompt 041): reading is the default, each job says what it needs beyond
 permissions:
-  contents: write # create the draft release and upload assets (not used in dry-run)
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -47,16 +48,19 @@ jobs:
   check:
     name: Pre-flight (versions, scripts, notes)
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # creates the draft release (not in dry-run)
     outputs:
       version: ${{ steps.v.outputs.version }}
       publish: ${{ steps.v.outputs.publish }}
       body: ${{ steps.notes.outputs.body }}
       release_id: ${{ steps.draft.outputs.id }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
+          persist-credentials: false
           fetch-depth: 0 # tags and history for the release notes
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
           package-manager-cache: false # no pnpm here – the scripts need plain node
@@ -140,6 +144,8 @@ jobs:
 
   build:
     needs: check
+    permissions:
+      contents: write # tauri-action attaches the packages to the draft release (not in dry-run)
     strategy:
       fail-fast: false
       matrix:
@@ -163,13 +169,15 @@ jobs:
       # secrets cannot be used in `if:` directly
       HAS_WINDOWS_CERT: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
       # Downloaded .debs are kept in the GitHub cache: the Azure mirror is sometimes very slow
       # (28 min on 26.10.2026). Only what the build needs – no recommended extras (GStreamer …).
       - name: Cache of Linux packages
         if: runner.os == 'Linux'
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/apt-cache
           key: apt-${{ matrix.platform }}-${{ hashFiles('.github/workflows/*.yml') }}
@@ -186,15 +194,16 @@ jobs:
           sudo apt-get $apt_opts update
           sudo apt-get $apt_opts install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev rpm
           sudo chown -R "$USER" ~/apt-cache
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
           cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch, 2026-12-23
         with:
+          toolchain: stable # the branch only chose the default
           targets: ${{ matrix.rust_targets }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
       - run: pnpm install --frozen-lockfile
@@ -222,9 +231,23 @@ jobs:
           $conf.bundle.windows.certificateThumbprint = $cert.Thumbprint
           $conf | ConvertTo-Json -Depth 32 | Set-Content src-tauri/tauri.conf.json -Encoding utf8
 
+      # --- the MCP sidecar (design 016 E10): built first, bundled via tauri.sidecar.conf.json
+      - name: MCP sidecar
+        shell: bash
+        run: |
+          if [ "${{ matrix.os }}" = "macos" ]; then
+            node scripts/mcp-sidecar.mjs universal-apple-darwin
+          else
+            node scripts/mcp-sidecar.mjs
+          fi
+
       # --- macOS signing + notarisation (optional) ------------------------------------
       # Only non-empty secrets are exported: an empty APPLE_CERTIFICATE would make the
       # bundler try (and fail) to import a certificate. No secrets → unsigned .dmg/.app.
+      # That is why they go through $GITHUB_ENV and not through `env:` of the bundler steps
+      # (`env:` cannot leave a variable out). They are exported right before the bundler –
+      # everything that runs code of dependencies (pnpm install, the sidecar build) is done by
+      # then – and taken back right after it (prompt 041).
       - name: macOS signing secrets
         if: runner.os == 'macOS'
         env:
@@ -250,20 +273,10 @@ jobs:
             echo "APPLE_API_KEY_PATH=$key" >> "$GITHUB_ENV"
           fi
 
-      # --- the MCP sidecar (design 016 E10): built first, bundled via tauri.sidecar.conf.json
-      - name: MCP sidecar
-        shell: bash
-        run: |
-          if [ "${{ matrix.os }}" = "macos" ]; then
-            node scripts/mcp-sidecar.mjs universal-apple-darwin
-          else
-            node scripts/mcp-sidecar.mjs
-          fi
-
       # --- build: with a draft release, or packages only (dry-run) ---------------------
       - name: Build and attach to the draft release
         if: needs.check.outputs.publish == 'true'
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # --- updater signature (only once the updater is enabled, docs/release.md) -
@@ -275,9 +288,17 @@ jobs:
           args: ${{ matrix.args }} --config src-tauri/tauri.sidecar.conf.json
       - name: Build only (dry-run)
         if: needs.check.outputs.publish != 'true'
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         with:
           args: ${{ matrix.args }} --config src-tauri/tauri.sidecar.conf.json
+
+      - name: Forget the macOS signing secrets
+        if: always() && runner.os == 'macOS'
+        run: |
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_PATH; do
+            echo "$name=" >> "$GITHUB_ENV"
+          done
+          rm -f "$RUNNER_TEMP"/AuthKey_*.p8
 
       # --- check what was built ---------------------------------------------------------
       - name: Collect packages, checksums, summary
@@ -304,7 +325,7 @@ jobs:
           test -f "$app/Contents/Resources/THIRD-PARTY-NOTICES.txt"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleDocumentTypes:0:LSHandlerRank' "$app/Contents/Info.plist" | grep -q Alternate
           echo "app: universal (x86_64 + arm64), notices, document types as Alternate" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: packages-${{ matrix.os }}
           path: packages
@@ -326,24 +347,30 @@ jobs:
     env:
       NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch, 2026-12-23
+        with:
+          toolchain: stable # the branch only chose the default
           targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri/wasm
       - name: wasm-bindgen in the version of the lock file
         run: |
           v=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' src-tauri/wasm/Cargo.lock)
           echo "WASM_BINDGEN=$v" >> "$GITHUB_ENV"
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: wasm-bindgen@${{ env.WASM_BINDGEN }}
       - name: Engine → WebAssembly
-        run: bash scripts/site-demo.sh
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
+        run: |
+          bash scripts/install-wasm-opt.sh
+          export PATH="$RUNNER_TEMP/binaryen/bin:$PATH"
+          bash scripts/site-demo.sh
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
           cache: pnpm
@@ -373,12 +400,16 @@ jobs:
     name: SHA256SUMS.txt
     needs: [check, build]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # reads the files of the draft release and attaches the checksums
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: packages-*
           path: all
@@ -402,7 +433,7 @@ jobs:
       - name: Summary
         run: |
           { echo '### SHA256SUMS.txt'; echo; echo '```'; cat all/SHA256SUMS.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: SHA256SUMS
           path: all/SHA256SUMS.txt

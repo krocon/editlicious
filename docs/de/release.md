@@ -132,6 +132,25 @@ NSIS-Installer (SHA-256, Zeitstempel DigiCert). Schlüssel auf Hardware/HSM (heu
 
 Keine Signatur nötig.
 
+## Abhängigkeiten und festgelegte Actions (Prompt 041)
+
+- **Actions sind auf Commits festgelegt** (`uses: owner/action@<40 Hex> # Version`); ein Tag lässt sich verschieben,
+  ein Commit nicht. `scripts/workflows.test.mjs` (in `pnpm check`) lässt nichts anderes durch – auch keinen Checkout,
+  der Zugangsdaten behält, wo nicht gepusht wird, und kein `contents: write` oberhalb eines Jobs.
+- **Eine Festlegung erneuern:** Dependabot (`.github/dependabot.yml`) öffnet montags Pull Requests – Actions, cargo
+  (App und WebAssembly-Engine), npm, gruppiert. Die CI prüft sie, Marc führt sie zusammen; alles andere geht weiter
+  direkt auf `main`. Von Hand: `gh api repos/<owner>/<action>/commits/<tag> --jq .sha`, Commit und Version in den
+  Workflow schreiben. `dtolnay/rust-toolchain` ist auf seinem Zweig `stable` festgelegt und bekommt
+  `toolchain: stable`.
+- **Festgelegte Werkzeuge:** `scripts/install-wasm-opt.sh` hält Version und SHA-256 des Linux-Archivs von binaryen
+  (beides von dessen Release-Seite); `wasm-bindgen` folgt `src-tauri/wasm/Cargo.lock`.
+- **Bekannte Schwachstellen:** Der Job **Weekly (known vulnerabilities)** der CI lässt montags und beim Start von
+  Hand `cargo audit` über beide Lockfiles und `pnpm audit --prod` laufen – als Fehler-Annotation, nie bei einem
+  Push. Eine Meldung, die nicht zutrifft, bekommt einen Eintrag mit Begründung in `src-tauri/.cargo/audit.toml`.
+  Nach Änderungen an Abhängigkeiten: `pnpm notices` und `pnpm licenses:report`.
+- **Signier-Geheimnisse** erreichen nur den Bundler: Sie werden direkt davor gesetzt (nach `pnpm install` und dem
+  Bau des Sidecars) und direkt danach geleert.
+
 ## Offen
 
 - **Auto-Update** (`tauri-plugin-updater`) erst nach Signierung und dem ersten öffentlichen Release

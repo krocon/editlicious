@@ -77,6 +77,9 @@ Fehler, 035 schafft die Tests, auf die 036–040 bauen; 037 braucht 036, 038 bra
 - Mehrere Cursor, Code-Faltung (legacy: Fold Selection / Unfold All), Zen Coding / Emmet.
 - Log-Modus (legacy `Todos.java`), was nach 038 offen bleibt: Filter nach Level und Datum, „nur zeigen/ignorieren“
   mit Regex als Ansicht des Dokuments (statt als neues Dokument).
+- Web Component: In WebAssembly läuft der Hervorhebung kein Thread nach – fern vom Dateianfang liest jede Taste
+  rund 300 Zeilen neu (gemessen in 041: ~77 ms je Taste in der Mitte eines Rust-Dokuments mit 20 000 Zeilen). Abhilfe:
+  Stützpunkte auch im näherungsweisen Fall behalten oder im Leerlauf des Workers nachziehen.
 - Textvergleich (Diff) zweier Dateien.
 - Hex-Ansicht für Binärdateien.
 - Numerische Integration aus der MathParser-Vorlage (`algo/numerical`), Farbwähler und benannte CSS-Farben für die Farbfelder (018).

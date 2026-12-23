@@ -293,8 +293,21 @@ controlled by `ui-language` via `useLanguage()`).
 `WasmEditorApi` talks to the engine worker (`engine.worker.ts` → `engine-host.ts`); all instances share one WASM
 module (`initEditlicious`). `src/element.ts` registers `<editlicious-editor>` (`@angular/elements`, zoneless).
 Build: `pnpm build:element` → `dist/element/editlicious-editor/` and `site/embed/lib/` (demo page `site/embed/`).
-Verify: `pnpm element:e2e` (Playwright; in CI a missing browser is an error) and `pnpm element:pack` (the npm package). Sizes 2026-11-10 (after 026–030, without `wasm-opt`):
-`editlicious-editor.js` 347 KB (105 KB gzip), worker 2 KB, `ed_wasm.js` 25 KB, `ed_wasm_bg.wasm` 3.7 MB (1.2 MB gzip).
+Verify: `pnpm element:e2e` (Playwright; in CI a missing browser is an error) and `pnpm element:pack` (the npm package). Sizes 2026-12-23 (after 041):
+`editlicious-editor.js` 502 KB, worker 2 KB, `ed_wasm.js` 25 KB, `ed_wasm_bg.wasm` 2.57 MB (1.16 MB gzip, 0.93 MB
+Brotli).
+**`wasm-opt`** (binaryen `version_130`, `-Os`; `scripts/install-wasm-opt.sh` in every workflow that builds the
+engine – in CI `scripts/site-demo.sh` fails without it, locally it is optional) – the same source before and after:
+raw 3,936,292 → 2,574,639 bytes (−35 %), gzip 1,266,814 → 1,162,035 (−8 %), Brotli 979,104 → 931,111 (−5 %); start
+(instantiate, a Rust document of 20,000 lines, first frame; Node) 315 → 300 ms; typing in the middle of that
+document 80 → 77 ms per key (in WebAssembly there is no thread that catches up with the highlighting – far from the
+start every key parses 300 lines again; a follow-up idea in `prompts/README.md`). The end-to-end run of the web
+component tests the optimised file. Looked at and not built: `opt-level = "z"` for the engine (smaller, slower –
+typing is what counts here), loading grammars on demand instead of embedding them (the grammars are about half of
+the file; it would need a second request and a format for single grammars). **Native engine:** link-time
+optimisation brings 2–6 % (`measure_013` with 300 MB, `CARGO_PROFILE_RELEASE_LTO=fat` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1` against the default profile, two runs each, 2026-12-23) – no release profile
+of its own for that.
 `dist/element/editlicious-editor/` is also the npm package `editlicious-editor` (templates for `package.json`, types
 and [README](../packages/editlicious-editor/README.md) in `packages/editlicious-editor/`; published only on explicit
 instruction). `playScript()` runs typing scripts on its own session (`scriptSteps` from `ed-wasm`, 025 E13).

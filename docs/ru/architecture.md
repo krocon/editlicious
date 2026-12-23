@@ -297,9 +297,7 @@ Release-сборка в контейнере Linux (26.10.2026), подробн�
 `WasmEditorApi` общается с воркером движка (`engine.worker.ts` → `engine-host.ts`); все экземпляры делят один модуль
 WASM (`initEditlicious`). `src/element.ts` регистрирует `<editlicious-editor>` (`@angular/elements`, zoneless).
 Сборка: `pnpm build:element` → `dist/element/editlicious-editor/` и `site/embed/lib/` (страница примера `site/embed/`).
-Проверка: `pnpm element:e2e` (Playwright; в CI отсутствие браузера – ошибка) и `pnpm element:pack` (пакет npm). Размеры на 10.11.2026 (после 026–030, без
-`wasm-opt`): `editlicious-editor.js` 347 КБ (105 КБ gzip), воркер 2 КБ, `ed_wasm.js` 25 КБ, `ed_wasm_bg.wasm` 3,7 МБ
-(1,2 МБ gzip).
+Проверка: `pnpm element:e2e` (Playwright; в CI отсутствие браузера – ошибка) и `pnpm element:pack` (пакет npm). Размеры на 10.11.2026 (после 026–030, с `wasm-opt`): `editlicious-editor.js` 347 КБ (105 КБ gzip), воркер 2 КБ, `ed_wasm.js` 25 КБ, `ed_wasm_bg.wasm` 2,57 МБ (1,16 МБ gzip, 0,93 МБ Brotli; 23.12.2026). **`wasm-opt`** (binaryen `version_130`, `-Os`, устанавливается `scripts/install-wasm-opt.sh` в каждом workflow, который собирает движок): без сжатия 3 936 292 → 2 574 639 байт (−35 %), gzip −8 %, Brotli −5 %; запуск 315 → 300 мс, набор в середине документа Rust из 20 000 строк 80 → 77 мс на клавишу (Node). Рассмотрено и не сделано: `opt-level = "z"`, подгрузка грамматик по требованию. Нативный движок: оптимизация на этапе компоновки даёт 2–6 % (`measure_013`, 300 МБ) – отдельного профиля release нет.
 `dist/element/editlicious-editor/` одновременно является npm-пакетом `editlicious-editor` (шаблоны `package.json`,
 типов и [README](../../packages/editlicious-editor/README.md) в `packages/editlicious-editor/`; публикация только по
 явному указанию). `playScript()` проигрывает сценарии набора в собственной сессии (`scriptSteps` из `ed-wasm`, 025 E13).

@@ -132,6 +132,21 @@ Workflow импортирует сертификат и задаёт `bundle.win
 
 Подпись не требуется.
 
+## Зависимости и закреплённые действия (prompt 041)
+
+- **Действия закреплены на коммитах** (`uses: owner/action@<40 hex> # версия`); `scripts/workflows.test.mjs`
+  (в `pnpm check`) не пропускает ничего другого, а также checkout, сохраняющий учётные данные там, где нет push,
+  и `contents: write` выше уровня job.
+- **Обновление:** Dependabot (`.github/dependabot.yml`) каждый понедельник открывает pull request’ы (действия,
+  cargo, npm, по группам); CI их проверяет, Marc их сливает. Вручную:
+  `gh api repos/<owner>/<action>/commits/<tag> --jq .sha`.
+- **Закреплённые инструменты:** `scripts/install-wasm-opt.sh` (версия и SHA-256 binaryen); `wasm-bindgen` следует за
+  `src-tauri/wasm/Cargo.lock`.
+- **Известные уязвимости:** job **Weekly (known vulnerabilities)** запускает `cargo audit` (оба lock-файла) и
+  `pnpm audit --prod` каждый понедельник и вручную – никогда при push. Исключения с обоснованием:
+  `src-tauri/.cargo/audit.toml`.
+- **Секреты подписи:** экспортируются непосредственно перед сборщиком пакетов и очищаются сразу после него.
+
 ## Открытые вопросы
 
 - **Автообновление** (`tauri-plugin-updater`) — только после настройки подписи и первого публичного релиза

@@ -305,9 +305,7 @@ la langue est pilotée par `ui-language` via `useLanguage()`).
 partagent un seul module WASM (`initEditlicious`). `src/element.ts` enregistre `<editlicious-editor>`
 (`@angular/elements`, zoneless).
 Build : `pnpm build:element` → `dist/element/editlicious-editor/` et `site/embed/lib/` (page d'exemple `site/embed/`).
-Vérification : `pnpm element:e2e` (Playwright ; en CI, un navigateur manquant est une erreur) et `pnpm element:pack` (le paquet npm). Tailles au 10/11/2026 (après 026–030, sans
-`wasm-opt`) : `editlicious-editor.js` 347 Ko (105 Ko gzip), worker 2 Ko, `ed_wasm.js` 25 Ko, `ed_wasm_bg.wasm` 3,7 Mo
-(1,2 Mo gzip).
+Vérification : `pnpm element:e2e` (Playwright ; en CI, un navigateur manquant est une erreur) et `pnpm element:pack` (le paquet npm). Tailles au 10/11/2026 (après 026–030, avec `wasm-opt`) : `editlicious-editor.js` 347 Ko (105 Ko gzip), worker 2 Ko, `ed_wasm.js` 25 Ko, `ed_wasm_bg.wasm` 2,57 Mo (1,16 Mo gzip, 0,93 Mo Brotli; 23.12.2026). **`wasm-opt`** (binaryen `version_130`, `-Os`, installé par `scripts/install-wasm-opt.sh` dans chaque workflow qui construit le moteur) : brut 3 936 292 → 2 574 639 octets (−35 %), gzip −8 %, Brotli −5 % ; démarrage 315 → 300 ms, frappe au milieu d’un document Rust de 20 000 lignes 80 → 77 ms par touche (Node). Examiné et non construit : `opt-level = "z"`, grammaires chargées à la demande. Moteur natif : l’optimisation à l’édition de liens apporte 2–6 % (`measure_013`, 300 Mo) – pas de profil release particulier.
 `dist/element/editlicious-editor/` constitue aussi le paquet npm `editlicious-editor` (modèles pour `package.json`,
 types et [README](../../packages/editlicious-editor/README.md) dans `packages/editlicious-editor/` ; publication
 uniquement sur instruction). `playScript()` rejoue des scripts de frappe sur sa propre session (`scriptSteps` issu

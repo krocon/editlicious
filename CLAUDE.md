@@ -41,7 +41,8 @@
 | Zufallstests, viele Fälle | `cd src-tauri && cargo test -p ed-core --release -- --ignored random_many random_journals_many` |
 | Alles prüfen | `pnpm check` |
 | Release | `pnpm version:set X.Y.Z`, `pnpm release:notes`, `pnpm notices` + `pnpm licenses:report` (nach Abhängigkeitsänderungen!); Pipeline testen: Workflow „Release“ Modus `dry-run` (kein Release) – Ablauf `docs/release.md` |
-| Webseite | `pnpm site:test`; Demo-Engine `pnpm site:demo` (braucht wasm32-Ziel) bzw. Workflow „Site demo“ |
+| Webseite | `pnpm site:test`; Demo-Engine `pnpm site:demo` (braucht wasm32-Ziel; `wasm-opt` lokal freiwillig, in der CI Pflicht – `scripts/install-wasm-opt.sh`) bzw. Workflow „Site demo“ |
+| Pipeline | Fremde Actions nur auf einen Commit festgelegt (`uses: …@<40 Hex> # Version`), Rechte am Job, `persist-credentials: false` – `scripts/workflows.test.mjs` prüft es; Schwachstellen: Job „Weekly (known vulnerabilities)“ (`cargo audit`, `pnpm audit --prod`), Ausnahmen in `src-tauri/.cargo/audit.toml`; Dependabot öffnet montags Pull Requests (`docs/release.md`) |
 | Video rendern | `editlicious render <skript> -o out.mp4 …` bzw. `cargo run -p ed-video --release -- …`; Golden-Images neu: `UPDATE_GOLDEN=1 cargo test -p ed-video` |
 | MCP-Sidecar | `pnpm mcp:dev` (Debug neben der Debug-App), `pnpm mcp:build [triple]` (Release nach `src-tauri/binaries/`) |
 | Debug-App ohne Bundle | `pnpm tauri build --debug --no-bundle` → `src-tauri/target/debug/editlicious` |

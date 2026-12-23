@@ -301,9 +301,21 @@ eigene `ActionService`, `KeyboardDispatcher` (am Shadow Root, ohne Kontextmenü-
 `WasmEditorApi` spricht den Engine-Worker (`engine.worker.ts` → `engine-host.ts`) an; alle Instanzen teilen ein
 WASM-Modul (`initEditlicious`). `src/element.ts` registriert `<editlicious-editor>` (`@angular/elements`, zoneless).
 Bauen: `pnpm build:element` → `dist/element/editlicious-editor/` und `site/embed/lib/` (Beispielseite
-`site/embed/`). Prüfen: `pnpm element:e2e` (Playwright; in der CI ist ein fehlender Browser ein Fehler) und `pnpm element:pack` (das npm-Paket). Größen 10.11.2026 (nach
-026–030, ohne `wasm-opt`): `editlicious-editor.js` 347 KB (105 KB gzip), Worker 2 KB, `ed_wasm.js` 25 KB,
-`ed_wasm_bg.wasm` 3,7 MB (1,2 MB gzip).
+`site/embed/`). Prüfen: `pnpm element:e2e` (Playwright; in der CI ist ein fehlender Browser ein Fehler) und `pnpm element:pack` (das npm-Paket). Größen 23.12.2026 (nach
+041): `editlicious-editor.js` 502 KB, Worker 2 KB, `ed_wasm.js` 25 KB, `ed_wasm_bg.wasm` 2,57 MB (1,16 MB gzip,
+0,93 MB Brotli).
+**`wasm-opt`** (binaryen `version_130`, `-Os`; `scripts/install-wasm-opt.sh` in jedem Workflow, der die Engine
+baut – in der CI scheitert `scripts/site-demo.sh` ohne es, lokal bleibt es freiwillig) – derselbe Quellstand vorher
+und nachher: roh 3 936 292 → 2 574 639 Bytes (−35 %), gzip 1 266 814 → 1 162 035 (−8 %), Brotli 979 104 → 931 111
+(−5 %); Start (instanziieren, ein Rust-Dokument mit 20 000 Zeilen, erster Frame; Node) 315 → 300 ms; Tippen in der
+Mitte dieses Dokuments 80 → 77 ms je Taste (in WebAssembly gibt es keinen Thread, der der Hervorhebung nachläuft –
+fern vom Anfang liest jede Taste 300 Zeilen neu; Folge-Idee in `prompts/README.md`). Der Ende-zu-Ende-Lauf der Web
+Component prüft die optimierte Datei. Geprüft und nicht gebaut: `opt-level = "z"` für die Engine (kleiner,
+langsamer – hier zählt das Tippen), Grammatiken nachladen statt einbetten (sie sind etwa die Hälfte der Datei; es
+bräuchte eine zweite Anfrage und ein Format für einzelne Grammatiken). **Native Engine:** Link-Time-Optimierung
+bringt 2–6 % (`measure_013` mit 300 MB, `CARGO_PROFILE_RELEASE_LTO=fat` und
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1` gegen das Standardprofil, je zwei Läufe, 23.12.2026) – dafür kein eigenes
+Release-Profil.
 `dist/element/editlicious-editor/` ist zugleich das npm-Paket `editlicious-editor` (Vorlagen für `package.json`,
 Typen und [README](../../packages/editlicious-editor/README.md) in `packages/editlicious-editor/`; veröffentlicht
 wird nur auf Anweisung). `playScript()` spielt Tipp-Skripte auf der eigenen Sitzung ab (`scriptSteps` aus `ed-wasm`,

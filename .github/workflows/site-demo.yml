@@ -12,10 +12,11 @@ on:
       - 'src-tauri/core/**'
       - 'src-tauri/wasm/**'
       - 'scripts/site-demo.sh'
+      - 'scripts/install-wasm-opt.sh'
       - '.github/workflows/site-demo.yml'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: site-demo
@@ -29,12 +30,17 @@ jobs:
   wasm:
     name: Engine → WebAssembly
     runs-on: ubuntu-latest
+    # the one job that pushes: the build goes back to main (see the last step) – so the checkout
+    # keeps its credentials here, and only here
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch, 2026-12-23
         with:
+          toolchain: stable # the branch only chose the default
           targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri/wasm
       - name: Tests of the bindings (native)
@@ -43,11 +49,13 @@ jobs:
         run: |
           v=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' src-tauri/wasm/Cargo.lock)
           echo "WASM_BINDGEN=$v" >> "$GITHUB_ENV"
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: wasm-bindgen@${{ env.WASM_BINDGEN }}
+      - name: wasm-opt (binaryen, fixed version)
+        run: bash scripts/install-wasm-opt.sh
       - run: bash scripts/site-demo.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: demo-pkg
           path: site/demo/pkg

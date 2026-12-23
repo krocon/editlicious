@@ -150,6 +150,24 @@ The web component is published to npm separately from the app – **only on Marc
 - After publishing: `pnpm npm:status` says “up to date”; the first example of the package README (script from a CDN)
   works from the first version published after 1.4.1 – 1.3.0 cannot start its engine from another origin.
 
+## Dependencies and pinned actions (prompt 041)
+
+- **Actions are pinned to commits** (`uses: owner/action@<40 hex> # version`); a tag can be moved, a commit cannot.
+  `scripts/workflows.test.mjs` (in `pnpm check`) refuses anything else, and also a checkout that keeps credentials
+  where nothing is pushed, or `contents: write` above a job.
+- **Renewing a pin:** Dependabot (`.github/dependabot.yml`) opens a pull request every Monday – actions, cargo (app
+  and WebAssembly engine), npm, grouped. The CI checks it, Marc merges it; everything else still goes straight to
+  `main`. By hand: `gh api repos/<owner>/<action>/commits/<tag> --jq .sha`, write commit and version into the
+  workflow. `dtolnay/rust-toolchain` is pinned on its `stable` branch and told `toolchain: stable`.
+- **Pinned tools:** `scripts/install-wasm-opt.sh` holds the version and the SHA-256 of binaryen's Linux archive
+  (both from its release page); `wasm-bindgen` follows `src-tauri/wasm/Cargo.lock`.
+- **Known vulnerabilities:** the job **Weekly (known vulnerabilities)** of the CI runs `cargo audit` on both lock
+  files and `pnpm audit --prod` every Monday and when the CI is started by hand – an error annotation, never on a
+  push. An advisory that does not apply gets an entry with its reason in `src-tauri/.cargo/audit.toml`
+  (`[advisories] ignore = [...]`). After changing dependencies: `pnpm notices` and `pnpm licenses:report`.
+- **Signing secrets** reach only the bundler: they are exported right before it (after `pnpm install` and the
+  sidecar build) and emptied right after it.
+
 ## Open items
 
 - **Auto-update** (`tauri-plugin-updater`) only after code signing and the first public release

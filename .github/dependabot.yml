@@ -1,0 +1,60 @@
+# Dependabot (prompt 041): weekly pull requests for the actions the workflows are pinned to and
+# for the dependencies. The CI checks each one; Marc merges them (everything else goes straight
+# to main – docs/release.md, "Dependencies and pinned actions"). After an npm or cargo update:
+# `pnpm notices` and `pnpm licenses:report` (the CI of the pull request says so when they differ).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: 'chore(ci)'
+
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      tauri:
+        patterns: ['tauri', 'tauri-*', 'wry', 'tao']
+      rust:
+        patterns: ['*']
+        exclude-patterns: ['tauri', 'tauri-*', 'wry', 'tao']
+        update-types: ['minor', 'patch']
+    commit-message:
+      prefix: 'chore(deps)'
+
+  # the WebAssembly engine has a workspace and a lock file of its own
+  - package-ecosystem: cargo
+    directory: /src-tauri/wasm
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      wasm:
+        patterns: ['*']
+    commit-message:
+      prefix: 'chore(deps)'
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      angular:
+        patterns: ['@angular/*', '@angular-devkit/*', 'angular-eslint', '@angular-eslint/*', 'typescript', 'zone.js']
+      tauri:
+        patterns: ['@tauri-apps/*']
+      tools:
+        patterns: ['*']
+        exclude-patterns: ['@angular/*', '@angular-devkit/*', 'angular-eslint', '@angular-eslint/*', 'typescript', '@tauri-apps/*']
+        update-types: ['minor', 'patch']
+    commit-message:
+      prefix: 'chore(deps)'
