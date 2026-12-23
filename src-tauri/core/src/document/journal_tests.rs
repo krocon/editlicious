@@ -3,7 +3,7 @@
 //! builds on changed.
 
 use super::journal::{
-    self, Base, Header, PENDING_CAP, Pending, Record, Writer, file_id, file_matches, recover,
+    Base, Header, PENDING_CAP, Pending, Record, Writer, file_id, file_matches, recover,
     sample_hash, summary,
 };
 use super::load::load_file;
@@ -511,5 +511,5 @@ fn only_the_user_can_read_a_journal() {
     );
     // no temp file is left behind
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
-    assert_eq!(journal::EXTENSION, "edj");
+    assert_eq!(super::journal::EXTENSION, "edj");
 }
