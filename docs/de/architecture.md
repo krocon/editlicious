@@ -38,7 +38,7 @@
 | `open_document(path, loadId, encoding?, asText?, onEvent)` / `cancel_load(loadId)` | Datei laden in eine neue Editor-Sitzung (gestreamt, Fortschritt, Abbruch). UTF-16 ohne BOM wird erkannt, einzelne NUL-Bytes bleiben Text (Ereignis `nulBytes`); was nicht nach Text aussieht, scheitert mit `binary_file`, außer `encoding` (ohne Raten) oder `asText` sagt, dass geöffnet werden soll | 002/003/032 |
 | `new_document(lineEnding?)` / `close_document(id)` / `document_info(id)` | Sitzungen verwalten | 002/003 |
 | `editor_command(id, cmd) -> Frame` | **jede** Editor-Aktion (Bewegen, Tippen, Maus, Scrollen, Undo, Zwischenablage); Antwort = zu zeichnender Frame | 003 |
-| `save_document(id, req)` | atomar speichern, Speichern unter, mit Encoding | 002 |
+| `save_document(id, req)` | atomar speichern, Speichern unter, mit Encoding; erhält, was an der Datei hängt (siehe „Was das Speichern erhält“) | 002/033 |
 | `startup_paths` | Dateien der Kommandozeile | 003 |
 | `reload_document(id, encoding?, onlyIfClean?, asText?)` / `disk_state(id)` | Änderungen von außen erkennen und neu laden – so, wie die Datei geöffnet wurde | 004/032 |
 | `pick_open_files(near)` / `pick_save_path(name, near)` | native Dateidialoge (nur Rust-API) | 004 |
@@ -71,6 +71,7 @@
 | `encoding_rs` | Dekodieren/Kodieren aller Encodings des Encoding Standard | 002 |
 | `chardetng` | Encoding-Erkennung für Nicht-UTF-8-Dateien (Nachfolger von universalchardet der alten Version) | 002 |
 | `memchr` | schnelles Zählen der Zeilenenden, NUL-Erkennung | 002 |
+| `libc` (Unix), `windows-sys` (Windows) – direkte Abhängigkeiten von `ed-core` hinter `cfg(target…)`, beide schon im Baum | Speichern übergibt, was an einer Datei hängt: erweiterte Attribute, macOS-ACL und -Flags (`libc`); `ReplaceFileW` und die Zahl der Namen (`windows-sys`). Kein neues Crate; der WebAssembly-Build braucht keines von beiden | 033 |
 | `unicode-width`, `unicode-segmentation` | Zellen je Zeichen (breit/kombinierend), Graphem-Grenzen für Cursor-Schritte | 003 |
 | `regex` | Suchen/Ersetzen mit linearer Laufzeit | 006 |
 | `syntect` (Oniguruma; `fancy` für WASM) | Syntax-Hervorhebung mit Sublime/TextMate-Grammatiken | 008 |
@@ -81,6 +82,35 @@
 | `ed-mcp` (eigener Crate, nur `serde`/`serde_json`) | MCP-Sidecar `editlicious-mcp` und Brücken-Nachrichten | 016 |
 | `@angular/*`, `@tauri-apps/api`, `rxjs`, `tslib` | Frontend | 001 |
 | `@angular/elements` (MIT, gleiche Version wie Angular) | macht die Editor-Komponente zum Custom Element `<editlicious-editor>` (Attribute ↔ Inputs, Events); nur im Bundle `pnpm build:element`, nicht in der App | 025 |
+
+## Was das Speichern erhält (033)
+
+Speichern schreibt den vollständigen neuen Inhalt in eine Temp-Datei neben dem Ziel
+(`.<Anfang des Namens>.editlicious-<pid>-<n>.tmp`, kurz auch bei 255 Bytes langem Dateinamen), synchronisiert sie und
+setzt sie an die Stelle des Ziels. Was an der alten Datei hängt, wird vorher übergeben (`ed-core`, `document/meta.rs`):
+
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| Rechte (Modus) | bleiben | bleiben | – |
+| Eigentümer und Gruppe | bleiben (`chown`; geht das nicht, wird an Ort und Stelle geschrieben) | bleiben (ebenso) | bleiben |
+| Erweiterte Attribute (Finder-Tags, `user.*`) | bleiben; eines, das das System nicht setzen lässt, wird übersprungen | bleiben (ebenso) | – |
+| ACL | bleibt | bleibt (reist als Attribut mit) | bleibt (DACL) |
+| SELinux-Kontext | – | bleibt, wenn der Nutzer ihn setzen darf, sonst die Regel des Ordners | – |
+| „Versteckt“ | bleibt | – | bleibt, wie die übrigen Attribute |
+| Alternative Datenströme | – | – | bleiben |
+| Erstelldatum | bleibt | **bleibt nicht** – Linux kann es nicht setzen | bleibt |
+| Hardlinks | bleiben: alle Namen sehen den neuen Inhalt | bleiben | bleiben |
+| Symlink | bleibt Symlink | bleibt | bleibt |
+
+- macOS/Linux: `rename` nach der Übergabe. Windows: `ReplaceFileW` (die Datei behält ihre Identität); wo das
+  scheitert (manche Netzlaufwerke), `rename` wie bisher, ohne die Metadaten.
+- Eine Datei mit mehreren Namen, eine, deren Eigentümer eine neue Datei nicht bekäme, und eine, die geschrieben, aber
+  nicht ersetzt werden darf (ACL verbietet das Löschen), werden **an Ort und Stelle geschrieben** – aus der
+  vollständigen Temp-Datei. Bricht dieses Kopieren ab, bleibt die Temp-Datei als einzige vollständige Kopie liegen,
+  und der Fehler `write_interrupted` nennt sie.
+- Nicht erhalten: die Inode beim normalen Speichern (wie bei jedem atomaren Speichern). Unveränderliche oder
+  schreibgeschützte Dateien lassen sich wie bisher nicht speichern. Ohne Test: Eigentümerwechsel (braucht root),
+  POSIX-ACL und SELinux unter Linux, Windows-ACL, Netzlaufwerke.
 
 ## Messwerte
 

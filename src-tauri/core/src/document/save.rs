@@ -1,7 +1,8 @@
 //! Saving a rope (design 002 E8): encode block by block in the document's encoding (UTF-16 by
 //! hand), refuse characters the encoding cannot hold, write atomically next to the target while
-//! keeping its permissions and symlinks.
+//! keeping its permissions and symlinks – and what else hangs on the file (design 033).
 
+use super::meta;
 use encoding_rs::{EncoderResult, Encoding, UTF_8, UTF_16BE, UTF_16LE};
 use ropey::Rope;
 use std::fs::{self, File, OpenOptions};
@@ -14,6 +15,11 @@ pub enum SaveError {
     Io(io::Error),
     /// Character index (in the rope) of the first character the encoding cannot hold.
     Unmappable(usize),
+    /// Writing in place broke off; the complete new content lies in `kept` (design 033 E4).
+    Interrupted {
+        kept: PathBuf,
+        error: io::Error,
+    },
 }
 
 impl From<io::Error> for SaveError {
@@ -102,9 +108,38 @@ pub fn resolve_target(path: &Path) -> PathBuf {
     }
 }
 
-/// Writes atomically: temp file in the target's folder, permissions of the old file, `fsync`,
-/// `rename`. If the folder is not writable but the file is, the file is overwritten in place
-/// (no atomicity possible there). On error the old file stays as it was (atomic case).
+/// Bytes of the file name that stay in the temp name (cut at a character boundary).
+const TEMP_NAME_PIECE: usize = 40;
+
+/// The name of the temp file next to `target` (design 033 E1): short whatever the length of
+/// the file name – a name of 255 bytes leaves no room for a suffix –, unique per call (process
+/// id and counter), and recognisable: `.<start of the name>.editlicious-<pid>-<n>.tmp`.
+pub fn temp_name(target: &Path) -> std::ffi::OsString {
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let name = target.file_name().unwrap_or_default().to_string_lossy();
+    let name = name.trim_start_matches('.');
+    let mut cut = name.len().min(TEMP_NAME_PIECE);
+    while !name.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    format!(
+        ".{}.editlicious-{}-{}.tmp",
+        &name[..cut],
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    )
+    .into()
+}
+
+/// Writes atomically: temp file in the target's folder, `fsync`, then the temp file takes the
+/// place of the old one – after it was handed what the old file carries besides its bytes
+/// (permissions, owner, extended attributes, ACL, creation date: design 033, `meta.rs`).
+///
+/// Three cases are written in place instead, from the complete temp file: a file with several
+/// names (hard links – all of them must see the new content), one whose owner or group a new
+/// file could not keep, and one that may be written but not replaced (an ACL denies deleting). If the folder is not writable but the file is, the file is overwritten
+/// directly (no temp file possible there). On error the old file stays as it was – or, when
+/// writing in place broke off, the complete new content lies beside it ([`SaveError::Interrupted`]).
 pub fn write_file(
     path: &Path,
     write: &dyn Fn(&mut dyn Write) -> Result<(), SaveError>,
@@ -114,13 +149,7 @@ pub fn write_file(
         .parent()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "file has no folder"))?;
     let old_meta = fs::metadata(&target).ok();
-    static SEQ: AtomicU64 = AtomicU64::new(0);
-    let name = target.file_name().unwrap_or_default().to_string_lossy();
-    let tmp = dir.join(format!(
-        ".{name}.editlicious-{}-{}.tmp",
-        std::process::id(),
-        SEQ.fetch_add(1, Ordering::Relaxed)
-    ));
+    let tmp = dir.join(temp_name(&target));
     let mut opts = OpenOptions::new();
     opts.write(true).create_new(true);
     // the copy of an existing file is never more readable than the original while it is
@@ -144,16 +173,57 @@ pub fn write_file(
         let file = w.into_inner().map_err(|e| e.into_error())?;
         file.sync_all()?;
         drop(file);
-        if let Some(meta) = &old_meta {
-            fs::set_permissions(&tmp, meta.permissions())?;
+        let Some(meta) = &old_meta else {
+            return Ok(fs::rename(&tmp, &target)?);
+        };
+        if meta::link_count(&target, meta) > 1 || !meta::carry_over(&target, meta, &tmp)? {
+            return overwrite_in_place(&tmp, &target, &|from, to| io::copy(from, to));
         }
-        fs::rename(&tmp, &target)?;
-        Ok(())
+        match meta::replace(&tmp, &target) {
+            // the file may be written but not replaced (an ACL that denies deleting it)
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
+                overwrite_in_place(&tmp, &target, &|from, to| io::copy(from, to))
+            }
+            other => Ok(other?),
+        }
     })();
-    if result.is_err() {
+    // an interrupted write in place keeps the temp file: it is the only complete copy
+    if matches!(result, Err(SaveError::Io(_) | SaveError::Unmappable(_))) {
         let _ = fs::remove_file(&tmp);
     }
     result
+}
+
+/// Copies the complete new content from `tmp` over `target`, keeping the file itself (its
+/// inode, names, owner and everything else), then removes `tmp`. If the target cannot be
+/// opened nothing was touched. If the copy breaks off, the target is incomplete – `tmp` stays
+/// and the error says where it is.
+pub fn overwrite_in_place(
+    tmp: &Path,
+    target: &Path,
+    copy: &dyn Fn(&mut File, &mut File) -> io::Result<u64>,
+) -> Result<(), SaveError> {
+    let opened = File::open(tmp).and_then(|from| {
+        let to = File::options().write(true).truncate(true).open(target)?;
+        Ok((from, to))
+    });
+    let (mut from, mut to) = match opened {
+        Ok(files) => files,
+        Err(e) => {
+            let _ = fs::remove_file(tmp);
+            return Err(e.into());
+        }
+    };
+    match copy(&mut from, &mut to).and_then(|_| to.sync_all()) {
+        Ok(()) => {
+            let _ = fs::remove_file(tmp);
+            Ok(())
+        }
+        Err(error) => Err(SaveError::Interrupted {
+            kept: tmp.to_path_buf(),
+            error,
+        }),
+    }
 }
 
 fn write_in_place(

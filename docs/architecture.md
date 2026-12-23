@@ -38,7 +38,7 @@
 | `open_document(path, loadId, encoding?, asText?, onEvent)` / `cancel_load(loadId)` | Load a file into a new editor session (streamed, progress, cancellable). UTF-16 without a BOM is recognised, a few NUL bytes stay text (event `nulBytes`); what does not look like text fails with `binary_file` unless `encoding` (no guessing) or `asText` says to open it | 002/003/032 |
 | `new_document(lineEnding?)` / `close_document(id)` / `document_info(id)` | Manage sessions | 002/003 |
 | `editor_command(id, cmd) -> Frame` | **Every** editor action (movement, typing, mouse, scrolling, undo, clipboard); response = frame to render | 003 |
-| `save_document(id, req)` | Atomic save, save as, with encoding | 002 |
+| `save_document(id, req)` | Atomic save, save as, with encoding; keeps what hangs on the file (see “What saving keeps”) | 002/033 |
 | `startup_paths` | Files passed on the command line | 003 |
 | `reload_document(id, encoding?, onlyIfClean?, asText?)` / `disk_state(id)` | Detect external changes and reload – the way the file was opened | 004/032 |
 | `pick_open_files(near)` / `pick_save_path(name, near)` | Native file dialogs (Rust API only) | 004 |
@@ -71,6 +71,7 @@
 | `encoding_rs` | Decoding/encoding all Encoding Standard character sets | 002 |
 | `chardetng` | Encoding detection for non-UTF-8 files (successor to universalchardet from the old version) | 002 |
 | `memchr` | Fast line-ending counting, NUL detection | 002 |
+| `libc` (Unix), `windows-sys` (Windows) – direct dependencies of `ed-core` behind `cfg(target…)`, both already in the tree | Saving hands over what hangs on a file: extended attributes, macOS ACL and flags (`libc`); `ReplaceFileW` and the link count (`windows-sys`). No new crate; the WebAssembly build uses neither | 033 |
 | `unicode-width`, `unicode-segmentation` | Cells per character (wide/combining), grapheme boundaries for cursor steps | 003 |
 | `regex` | Linear-time find/replace | 006 |
 | `syntect` (Oniguruma; `fancy` for WASM) | Syntax highlighting with Sublime/TextMate grammars | 008 |
@@ -81,6 +82,34 @@
 | `ed-mcp` (in-repo crate, only `serde`/`serde_json`) | MCP sidecar `editlicious-mcp` and bridge messages | 016 |
 | `@angular/*`, `@tauri-apps/api`, `rxjs`, `tslib` | Frontend | 001 |
 | `@angular/elements` (MIT, same version as Angular) | Exposes the editor component as custom element `<editlicious-editor>` (attributes ↔ inputs, events); only in the `pnpm build:element` bundle, not in the desktop app | 025 |
+
+## What saving keeps (033)
+
+Saving writes the complete new content to a temp file next to the target
+(`.<start of the name>.editlicious-<pid>-<n>.tmp`, short even for a 255-byte file name), syncs it and puts it in the
+target's place. What hangs on the old file is handed over first (`ed-core`, `document/meta.rs`):
+
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| Permissions (mode) | kept | kept | – |
+| Owner and group | kept (`chown`; if that is not allowed, the file is written in place) | kept (same) | kept |
+| Extended attributes (Finder tags, `user.*`) | kept; one the system will not let us set is skipped | kept (same) | – |
+| ACL | kept | kept (travels as an attribute) | kept (DACL) |
+| SELinux label | – | kept if the user may set it, else the folder’s rule | – |
+| “Hidden” | kept | – | kept, like the other attributes |
+| Alternate data streams | – | – | kept |
+| Creation date | kept | **not kept** – Linux cannot set it | kept |
+| Hard links | kept: all names see the new content | kept | kept |
+| Symlink | stays a symlink | stays | stays |
+
+- macOS/Linux: `rename` after the hand-over. Windows: `ReplaceFileW` (the file keeps its identity); where that
+  fails (some network drives) `rename` as before, without the metadata.
+- A file with several names, one whose owner a new file could not get, and one that may be written but not replaced
+  (an ACL that denies deleting) are **written in place** – from the complete temp file. If that copy breaks off, the
+  temp file stays as the one complete copy and the error `write_interrupted` names it.
+- Not kept: the inode on a normal save (as with every atomic save). Immutable or read-only files cannot be saved,
+  as before. Not covered by tests: changing owners (needs root), POSIX ACL and SELinux on Linux, Windows ACLs,
+  network drives.
 
 ## Benchmarks
 

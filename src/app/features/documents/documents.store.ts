@@ -374,6 +374,11 @@ export class DocumentsStore {
       const err = toFsError(e);
       if (err.code === 'unmappable_character') return this.offerUtf8(d, req, err);
       if (err.code === 'changed_on_disk') return this.offerOverwrite(d, req);
+      // a file with hard links is written in place; the complete copy lies beside it (033 E4)
+      if (err.code === 'write_interrupted' && err.path) {
+        this.message.set(T.writeInterrupted(d.info.name, err.path));
+        return false;
+      }
       this.message.set(T.saveFailed(d.info.name, describeFsError(err)));
       return false;
     }

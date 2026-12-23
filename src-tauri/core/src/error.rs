@@ -19,7 +19,7 @@ pub enum FsErrorCode {
     Io,
     /// A document id that is not (or no longer) open (design 002).
     UnknownDocument,
-    /// The file contains NUL bytes – not a text file (design 002 E4).
+    /// The file does not look like text (design 002 E4, 032 E2).
     BinaryFile,
     /// The file exceeds `MAX_FILE_BYTES` (design 002 E4).
     FileTooLarge,
@@ -62,6 +62,9 @@ pub enum FsErrorCode {
     FfmpegMissing,
     /// The session is read-only (design 025 E1): the command would change the text.
     ReadOnly,
+    /// Writing a file in place broke off (a file with hard links, design 033 E4): the file is
+    /// incomplete, `path` names the copy with the complete new content beside it.
+    WriteInterrupted,
 }
 
 /// The one error type every command returns.

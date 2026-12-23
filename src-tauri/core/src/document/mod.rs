@@ -3,12 +3,15 @@
 
 pub mod history;
 pub mod load;
+pub mod meta;
 pub mod model;
 pub mod registry;
 pub mod save;
 
 #[cfg(test)]
 mod load_tests;
+#[cfg(test)]
+mod save_tests;
 #[cfg(test)]
 mod tests;
 
@@ -783,6 +786,12 @@ impl Document {
         save::write_file(&path, &|w| save::encode(rope, encoding, bom, w)).map_err(
             |e| match e {
                 save::SaveError::Io(e) => FsError::from_io(&e, &path),
+                // the path is the complete copy beside the file, not the file
+                save::SaveError::Interrupted { kept, error } => FsError::new(
+                    FsErrorCode::WriteInterrupted,
+                    error.to_string(),
+                    Some(&kept),
+                ),
                 save::SaveError::Unmappable(i) => {
                     let p = self.char_to_pos(i);
                     FsError::new(

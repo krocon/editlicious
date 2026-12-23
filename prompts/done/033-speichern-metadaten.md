@@ -2,7 +2,7 @@
 
 > **Slug:** `speichern-metadaten` · **Herkunft:** Durchsicht vom 23.12.2026, Punkte 2 und 6 · **Braucht:** 002 ·
 > **Umfang:** M
-> Lies zuerst [000-arbeitsweise.md](000-arbeitsweise.md).
+> Lies zuerst [000-arbeitsweise.md](../000-arbeitsweise.md).
 
 ## Ziel
 

@@ -33,6 +33,8 @@ export type FsErrorCode =
   | 'ffmpeg_missing'
   /** The session refuses edits (design 025 E1). */
   | 'read_only'
+  /** Writing in place broke off; `path` is the complete copy beside the file (design 033 E4). */
+  | 'write_interrupted'
   /** Frontend only: no Tauri backend (e.g. `pnpm start` in a browser). */
   | 'backend_unavailable'
   /** Frontend only: something that is no `FsError` was thrown. */
@@ -72,6 +74,7 @@ const KNOWN: readonly FsErrorCode[] = [
   'invalid_request',
   'ffmpeg_missing',
   'read_only',
+  'write_interrupted',
   'backend_unavailable',
   'unknown',
 ];
@@ -119,6 +122,7 @@ const EN: Record<FsErrorCode, string> = {
   invalid_request: 'The request is not valid.',
   ffmpeg_missing: 'ffmpeg was not found – install it or set its path in the settings.',
   read_only: 'The text is read-only.',
+  write_interrupted: 'Writing broke off – the file is incomplete.',
   backend_unavailable: 'The desktop backend is not available (running in a browser?).',
   unknown: 'Something went wrong.',
 };
@@ -153,6 +157,7 @@ const TEXTS = translatable('fsErrors', EN, {
     ffmpeg_missing:
       'ffmpeg wurde nicht gefunden – bitte installieren oder den Pfad in den Einstellungen angeben.',
     read_only: 'Der Text ist schreibgeschützt.',
+    write_interrupted: 'Das Schreiben brach ab – die Datei ist unvollständig.',
     backend_unavailable: 'Das Desktop-Backend ist nicht verfügbar (läuft im Browser?).',
     unknown: 'Etwas ist schiefgegangen.',
   },
@@ -185,6 +190,7 @@ const TEXTS = translatable('fsErrors', EN, {
     ffmpeg_missing:
       'ffmpeg est introuvable – installez-le ou indiquez son chemin dans les paramètres.',
     read_only: 'Le texte est en lecture seule.',
+    write_interrupted: 'L’écriture a été interrompue – le fichier est incomplet.',
     backend_unavailable:
       'Le backend de bureau n’est pas disponible (exécuté dans un navigateur ?).',
     unknown: 'Une erreur est survenue.',
@@ -217,6 +223,7 @@ const TEXTS = translatable('fsErrors', EN, {
     invalid_request: 'La solicitud no es válida.',
     ffmpeg_missing: 'No se encontró ffmpeg – instálalo o indica su ruta en los ajustes.',
     read_only: 'El texto es de solo lectura.',
+    write_interrupted: 'La escritura se interrumpió: el archivo está incompleto.',
     backend_unavailable:
       'El backend de escritorio no está disponible (¿se ejecuta en el navegador?).',
     unknown: 'Algo salió mal.',
@@ -249,6 +256,7 @@ const TEXTS = translatable('fsErrors', EN, {
     invalid_request: 'Żądanie jest nieprawidłowe.',
     ffmpeg_missing: 'Nie znaleziono ffmpeg – zainstaluj go lub wskaż ścieżkę w ustawieniach.',
     read_only: 'Tekst jest tylko do odczytu.',
+    write_interrupted: 'Zapis został przerwany – plik jest niekompletny.',
     backend_unavailable:
       'Backend aplikacji desktopowej jest niedostępny (uruchomiono w przeglądarce?).',
     unknown: 'Coś poszło nie tak.',
@@ -281,6 +289,7 @@ const TEXTS = translatable('fsErrors', EN, {
     invalid_request: 'Недопустимый запрос.',
     ffmpeg_missing: 'ffmpeg не найден — установите его или укажите путь в настройках.',
     read_only: 'Текст доступен только для чтения.',
+    write_interrupted: 'Запись прервалась – файл неполон.',
     backend_unavailable: 'Бэкенд настольного приложения недоступен (запущено в браузере?).',
     unknown: 'Что-то пошло не так.',
   },

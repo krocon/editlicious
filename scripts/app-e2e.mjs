@@ -9,9 +9,18 @@
 //
 // A window opens for a few seconds per scenario. What needs eyes or a dialog (questions,
 // pickers) is covered by the frontend tests, not here.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -175,6 +184,43 @@ const scenarios = {
       await assert.rejects(app.call('open_document', { path: bin }), /binary_file.*as_text/s);
       const b = await app.call('open_document', { path: bin, as_text: true });
       assert.equal(b.charCount > 0, true);
+    } finally {
+      await app.stop();
+      home.remove();
+    }
+  },
+
+  /** Prompt 033: saving keeps what hangs on the file – long name, Finder tag, hard link. */
+  async '033'() {
+    const home = makeHome();
+    const app = await startApp(home);
+    const edit = async (path) => {
+      const doc = await app.call('open_document', { path });
+      await app.call('goto', { id: doc.id, line: 1, column: 1 });
+      await app.call('type_text', { id: doc.id, text: 'new ' });
+      await app.call('save_document', { id: doc.id });
+    };
+    try {
+      // a name of 255 bytes, with a Finder tag on macOS
+      const long = join(home.files, `${'n'.repeat(251)}.txt`);
+      writeFileSync(long, 'old\n');
+      const tags = 'com.apple.metadata:_kMDItemUserTags';
+      const mac = process.platform === 'darwin';
+      if (mac) execFileSync('xattr', ['-w', tags, 'Red', long]);
+      await edit(long);
+      assert.equal(readFileSync(long, 'utf8'), 'new old\n');
+      if (mac) assert.equal(execFileSync('xattr', ['-p', tags, long], { encoding: 'utf8' }).trim(), 'Red');
+
+      // a file with two names: both show the new content
+      const one = join(home.files, 'one.txt');
+      const two = join(home.files, 'two.txt');
+      writeFileSync(one, 'shared\n');
+      linkSync(one, two);
+      await edit(one);
+      assert.equal(readFileSync(two, 'utf8'), 'new shared\n');
+
+      const left = readdirSync(home.files).filter((n) => n.includes('.editlicious-'));
+      assert.deepEqual(left, []);
     } finally {
       await app.stop();
       home.remove();

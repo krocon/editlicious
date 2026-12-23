@@ -244,6 +244,20 @@ describe('DocumentsStore', () => {
     expect(docInfo().name).toBe('Untitled');
   });
 
+  it('says where the complete copy is when writing in place broke off (design 033)', async () => {
+    const { store, api } = setup();
+    await store.start();
+    await store.openPaths(['/d/linked.txt']);
+    api.saveError = {
+      code: 'write_interrupted',
+      message: 'disk full',
+      path: '/d/.linked.txt.editlicious-1-2.tmp',
+    };
+    expect(await store.save()).toBe(false);
+    expect(store.message()).toContain('/d/.linked.txt.editlicious-1-2.tmp');
+    expect(store.message()).toContain('incomplete');
+  });
+
   describe('files that do not look like text (design 032)', () => {
     it('asks and opens as text, with an encoding, or not at all', async () => {
       const { store, api, answers, asked, picks, picked } = setup();

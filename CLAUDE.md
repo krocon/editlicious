@@ -101,7 +101,9 @@ src-tauri/                    Rust (Tauri 2), Crate `editlicious`, Lib `ed_lib`
   core/                       Crate `ed-core` (Workspace-Mitglied): Editor-Engine ohne Tauri
     src/error.rs              FsError { code, message, path }
     src/document/             Rope, load (Encoding/BOM/Zeilenenden, UTF-16 ohne BOM, NUL-Bytes, Raten an der
-                              ersten Nicht-UTF-8-Stelle – 032), save (atomar), history (Undo), registry, model
+                              ersten Nicht-UTF-8-Stelle – 032), save (atomar, kurzer Temp-Name, bei Hardlinks an
+                              Ort und Stelle – 033), meta (was an einer Datei hängt: Attribute, ACL, Erstelldatum,
+                              `ReplaceFileW`; je Plattform hinter `cfg`), history (Undo), registry, model
     src/highlight.rs          Syntax-Hervorhebung (syntect, Checkpoints, Hintergrund-Aufholen, Stilklassen)
     src/search.rs             Suchen/Ersetzen in Zeilenblöcken (regex), Zählen auf Schnappschuss
     src/editor/               Sitzung (Cursor, Befehle, Scroll, Frames), layout (Zellen, Grapheme), words,
@@ -156,7 +158,9 @@ site/                         Werbe-Webseite (index.html ohne JS) + demo/ (Engin
 - **Commands nie synchron**: `async fn` + `spawn_blocking` für blockierende Arbeit (`command_rules`-Test). Logik in
   reinen Modulen ohne Tauri, Command-Schicht dünn. Lange Arbeit mit Fortschritt über `tauri::ipc::Channel` + Abbruch.
 - **Speichern ist heilig**: atomar (Temp-Datei + rename), Rechte erhalten, Symlinks auflösen, nie halb geschriebene
-  Dateien; Encoding, BOM und Zeilenende bleiben wie geladen, außer der Nutzer ändert sie.
+  Dateien; Encoding, BOM und Zeilenende bleiben wie geladen, außer der Nutzer ändert sie. Was sonst an der Datei
+  hängt (Eigentümer, erweiterte Attribute, ACL, Erstelldatum, Hardlinks), bleibt ebenfalls – Tabelle je
+  Betriebssystem in `docs/architecture.md` („What saving keeps“); wer das Speichern ändert, hält sie aktuell.
 - **Sicherheit**: keine Tauri-Plugins mit breitem Dateisystem- oder Shell-Zugriff für die WebView; Dialoge nur über
   die Rust-API; CSP strikt (`style-src 'unsafe-inline'` wegen Angulars Laufzeit-Styles). Dateiinhalte nie loggen.
 - **Tastatur nur über Aktionen** (seit 004): jede Funktion ist eine Aktion in `action-catalog.ts` (Editor-Aktionen

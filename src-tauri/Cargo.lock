@@ -921,6 +921,7 @@ version = "0.1.0"
 dependencies = [
  "chardetng",
  "encoding_rs",
+ "libc",
  "memchr",
  "regex",
  "ropey",
@@ -931,6 +932,7 @@ dependencies = [
  "unicode-segmentation",
  "unicode-width",
  "web-time",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

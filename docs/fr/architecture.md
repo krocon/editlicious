@@ -38,7 +38,7 @@
 | `open_document(path, loadId, encoding?, asText?, onEvent)` / `cancel_load(loadId)` | Charger un fichier dans une nouvelle session (flux continu, progression, annulation). UTF-16 sans BOM est reconnu, quelques octets NUL restent du texte (événement `nulBytes`) ; ce qui ne ressemble pas à du texte échoue avec `binary_file`, sauf si `encoding` (sans deviner) ou `asText` demande de l’ouvrir | 002/003/032 |
 | `new_document(lineEnding?)` / `close_document(id)` / `document_info(id)` | Gérer les sessions | 002/003 |
 | `editor_command(id, cmd) -> Frame` | **Toute** action d'édition (déplacement, frappe, souris, défilement, annulation, presse-papiers) ; réponse = frame à dessiner | 003 |
-| `save_document(id, req)` | Enregistrement atomique, Enregistrer sous, avec encodage | 002 |
+| `save_document(id, req)` | Enregistrement atomique, Enregistrer sous, avec encodage ; conserve ce qui est attaché au fichier (voir « Ce que l’enregistrement conserve ») | 002/033 |
 | `startup_paths` | Fichiers passés en ligne de commande | 003 |
 | `reload_document(id, encoding?, onlyIfClean?, asText?)` / `disk_state(id)` | Détecter les modifications externes et recharger – de la façon dont le fichier a été ouvert | 004/032 |
 | `pick_open_files(near)` / `pick_save_path(name, near)` | Boîtes de dialogue fichiers natives (API Rust uniquement) | 004 |
@@ -71,6 +71,7 @@
 | `encoding_rs` | Décodage/encodage de tous les encodages de l'Encoding Standard | 002 |
 | `chardetng` | Détection d'encodage pour fichiers non-UTF-8 (successeur d'universalchardet de l'ancienne version) | 002 |
 | `memchr` | Comptage rapide des fins de ligne, détection d'octets NUL | 002 |
+| `libc` (Unix), `windows-sys` (Windows) – dépendances directes de `ed-core` derrière `cfg(target…)`, déjà présentes dans l’arbre | L’enregistrement transmet ce qui est attaché à un fichier : attributs étendus, ACL et indicateurs macOS (`libc`) ; `ReplaceFileW` et le nombre de noms (`windows-sys`). Aucun nouveau crate ; la version WebAssembly n’utilise ni l’un ni l’autre | 033 |
 | `unicode-width`, `unicode-segmentation` | Cellules par caractère (larges/combinants), frontières de graphèmes pour le déplacement du curseur | 003 |
 | `regex` | Rechercher/remplacer en temps linéaire | 006 |
 | `syntect` (Oniguruma ; `fancy` pour WASM) | Coloration syntaxique avec grammaires Sublime/TextMate | 008 |
@@ -81,6 +82,35 @@
 | `ed-mcp` (crate interne, uniquement `serde`/`serde_json`) | Sidecar MCP `editlicious-mcp` et messages du pont | 016 |
 | `@angular/*`, `@tauri-apps/api`, `rxjs`, `tslib` | Frontend | 001 |
 | `@angular/elements` (MIT, même version qu'Angular) | Transforme le composant éditeur en Custom Element `<editlicious-editor>` (attributs ↔ entrées, événements) ; uniquement dans le bundle `pnpm build:element`, absent de l'app | 025 |
+
+## Ce que l’enregistrement conserve (033)
+
+Enregistrer écrit le nouveau contenu complet dans un fichier temporaire à côté de la cible
+(`.<début du nom>.editlicious-<pid>-<n>.tmp`, court même pour un nom de 255 octets), le synchronise et le met à la
+place de la cible. Ce qui est attaché à l’ancien fichier lui est d’abord transmis (`ed-core`, `document/meta.rs`) :
+
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| Droits (mode) | conservés | conservés | – |
+| Propriétaire et groupe | conservés (`chown` ; si ce n’est pas permis, écriture sur place) | conservés (idem) | conservés |
+| Attributs étendus (étiquettes du Finder, `user.*`) | conservés ; celui que le système refuse est ignoré | conservés (idem) | – |
+| ACL | conservée | conservée (voyage comme attribut) | conservée (DACL) |
+| Étiquette SELinux | – | conservée si l’utilisateur peut la définir, sinon la règle du dossier | – |
+| « Masqué » | conservé | – | conservé, comme les autres attributs |
+| Flux de données alternatifs | – | – | conservés |
+| Date de création | conservée | **non conservée** – Linux ne permet pas de la définir | conservée |
+| Liens physiques | conservés : tous les noms voient le nouveau contenu | conservés | conservés |
+| Lien symbolique | reste un lien | reste | reste |
+
+- macOS/Linux : `rename` après la transmission. Windows : `ReplaceFileW` (le fichier garde son identité) ; là où
+  cela échoue (certains lecteurs réseau), `rename` comme avant, sans les métadonnées.
+- Un fichier à plusieurs noms, un fichier dont un nouveau fichier ne pourrait pas avoir le propriétaire, et un
+  fichier que l’on peut écrire mais pas remplacer (une ACL interdit de le supprimer) sont **écrits sur place** – à
+  partir du fichier temporaire complet. Si cette copie s’interrompt, le fichier temporaire reste la seule copie
+  complète et l’erreur `write_interrupted` le nomme.
+- Non conservé : l’inode lors d’un enregistrement normal (comme pour tout enregistrement atomique). Les fichiers
+  immuables ou en lecture seule ne peuvent pas être enregistrés, comme avant. Sans test : changement de
+  propriétaire (root requis), ACL POSIX et SELinux sous Linux, ACL Windows, lecteurs réseau.
 
 ## Mesures de performance
 

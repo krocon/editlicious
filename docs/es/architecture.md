@@ -38,7 +38,7 @@
 | `open_document(path, loadId, encoding?, asText?, onEvent)` / `cancel_load(loadId)` | Cargar archivo en una nueva sesión del editor (flujo continuo, progreso, cancelación). UTF-16 sin BOM se reconoce, unos pocos bytes NUL siguen siendo texto (evento `nulBytes`); lo que no parece texto falla con `binary_file`, salvo que `encoding` (sin adivinar) o `asText` indiquen abrirlo | 002/003/032 |
 | `new_document(lineEnding?)` / `close_document(id)` / `document_info(id)` | Gestionar sesiones | 002/003 |
 | `editor_command(id, cmd) -> Frame` | **Cada** acción del editor (mover, escribir, ratón, scroll, deshacer, portapapeles); respuesta = frame a dibujar | 003 |
-| `save_document(id, req)` | Guardar de forma atómica, Guardar como, con codificación | 002 |
+| `save_document(id, req)` | Guardar de forma atómica, Guardar como, con codificación; conserva lo que acompaña al archivo (véase «Qué conserva el guardado») | 002/033 |
 | `startup_paths` | Archivos recibidos por línea de comandos | 003 |
 | `reload_document(id, encoding?, onlyIfClean?, asText?)` / `disk_state(id)` | Detectar cambios externos y recargar – tal como se abrió el archivo | 004/032 |
 | `pick_open_files(near)` / `pick_save_path(name, near)` | Diálogos nativos de archivo (solo API Rust) | 004 |
@@ -71,6 +71,7 @@
 | `encoding_rs` | Decodificación/codificación de todas las codificaciones del Encoding Standard | 002 |
 | `chardetng` | Detección de codificación para archivos no UTF-8 (sucesor de universalchardet de la versión anterior) | 002 |
 | `memchr` | Conteo rápido de saltos de línea, detección de NUL | 002 |
+| `libc` (Unix), `windows-sys` (Windows) – dependencias directas de `ed-core` tras `cfg(target…)`, ambas ya en el árbol | El guardado traspasa lo que acompaña a un archivo: atributos extendidos, ACL e indicadores de macOS (`libc`); `ReplaceFileW` y el número de nombres (`windows-sys`). Ningún crate nuevo; la compilación WebAssembly no usa ninguno | 033 |
 | `unicode-width`, `unicode-segmentation` | Celdas por carácter (anchos/combinantes), límites de grafema para pasos del cursor | 003 |
 | `regex` | Buscar/reemplazar en tiempo lineal | 006 |
 | `syntect` (Oniguruma; `fancy` para WASM) | Resaltado sintáctico con gramáticas Sublime/TextMate | 008 |
@@ -81,6 +82,34 @@
 | `ed-mcp` (crate propio, solo `serde`/`serde_json`) | Sidecar MCP `editlicious-mcp` y mensajes del puente | 016 |
 | `@angular/*`, `@tauri-apps/api`, `rxjs`, `tslib` | Frontend | 001 |
 | `@angular/elements` (MIT, misma versión que Angular) | Convierte el componente del editor en Custom Element `<editlicious-editor>` (atributos ↔ inputs, eventos); solo en el bundle `pnpm build:element`, no en la app | 025 |
+
+## Qué conserva el guardado (033)
+
+Guardar escribe el contenido nuevo completo en un archivo temporal junto al destino
+(`.<inicio del nombre>.editlicious-<pid>-<n>.tmp`, corto incluso con un nombre de 255 bytes), lo sincroniza y lo pone
+en el lugar del destino. Antes se le traspasa lo que acompaña al archivo antiguo (`ed-core`, `document/meta.rs`):
+
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| Permisos (modo) | se conservan | se conservan | – |
+| Propietario y grupo | se conservan (`chown`; si no se puede, se escribe en el sitio) | se conservan (igual) | se conservan |
+| Atributos extendidos (etiquetas del Finder, `user.*`) | se conservan; el que el sistema no deja fijar se omite | se conservan (igual) | – |
+| ACL | se conserva | se conserva (viaja como atributo) | se conserva (DACL) |
+| Etiqueta SELinux | – | se conserva si el usuario puede fijarla; si no, la regla de la carpeta | – |
+| «Oculto» | se conserva | – | se conserva, como los demás atributos |
+| Flujos de datos alternativos | – | – | se conservan |
+| Fecha de creación | se conserva | **no se conserva**: Linux no permite fijarla | se conserva |
+| Enlaces duros | se conservan: todos los nombres ven el contenido nuevo | se conservan | se conservan |
+| Enlace simbólico | sigue siéndolo | sigue | sigue |
+
+- macOS/Linux: `rename` tras el traspaso. Windows: `ReplaceFileW` (el archivo conserva su identidad); donde falla
+  (algunas unidades de red), `rename` como antes, sin los metadatos.
+- Un archivo con varios nombres, uno cuyo propietario no podría tener un archivo nuevo y uno que se puede escribir
+  pero no reemplazar (una ACL prohíbe borrarlo) se **escriben en el sitio**, a partir del temporal completo. Si esa
+  copia se interrumpe, el temporal queda como única copia completa y el error `write_interrupted` lo nombra.
+- No se conserva: el inodo en un guardado normal (como en todo guardado atómico). Los archivos inmutables o de solo
+  lectura no se pueden guardar, como antes. Sin pruebas: cambio de propietario (requiere root), ACL POSIX y SELinux
+  en Linux, ACL de Windows, unidades de red.
 
 ## Mediciones de rendimiento
 

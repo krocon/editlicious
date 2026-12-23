@@ -38,7 +38,7 @@
 | `open_document(path, loadId, encoding?, asText?, onEvent)` / `cancel_load(loadId)` | Wczytanie pliku do nowej sesji edytora (strumieniowo, postęp, anulowanie). UTF-16 bez BOM jest rozpoznawane, pojedyncze bajty NUL pozostają tekstem (zdarzenie `nulBytes`); to, co nie wygląda na tekst, kończy się błędem `binary_file`, chyba że `encoding` (bez zgadywania) lub `asText` każe otworzyć | 002/003/032 |
 | `new_document(lineEnding?)` / `close_document(id)` / `document_info(id)` | Zarządzanie sesjami | 002/003 |
 | `editor_command(id, cmd) -> Frame` | **Każda** akcja edytora (ruch, pisanie, mysz, przewijanie, cofanie, schowek); odpowiedź = klatka do narysowania | 003 |
-| `save_document(id, req)` | Atomowy zapis, Zapisz jako, z kodowaniem | 002 |
+| `save_document(id, req)` | Atomowy zapis, Zapisz jako, z kodowaniem; zachowuje to, co jest związane z plikiem (zob. „Co zachowuje zapis”) | 002/033 |
 | `startup_paths` | Pliki przekazane z wiersza poleceń | 003 |
 | `reload_document(id, encoding?, onlyIfClean?, asText?)` / `disk_state(id)` | Wykrywanie zewnętrznych zmian i ponowne wczytanie – tak, jak plik został otwarty | 004/032 |
 | `pick_open_files(near)` / `pick_save_path(name, near)` | Natywne okna dialogowe plików (tylko API Rust) | 004 |
@@ -71,6 +71,7 @@
 | `encoding_rs` | Dekodowanie/kodowanie wszystkich kodowań z Encoding Standard | 002 |
 | `chardetng` | Wykrywanie kodowania dla plików innych niż UTF-8 (następca universalchardet ze starej wersji) | 002 |
 | `memchr` | Szybkie zliczanie końców wierszy, wykrywanie bajtów NUL | 002 |
+| `libc` (Unix), `windows-sys` (Windows) – bezpośrednie zależności `ed-core` za `cfg(target…)`, obie już w drzewie | Zapis przekazuje to, co jest związane z plikiem: atrybuty rozszerzone, ACL i flagi macOS (`libc`); `ReplaceFileW` i liczbę nazw (`windows-sys`). Żadnego nowego crate’a; wersja WebAssembly nie używa żadnego z nich | 033 |
 | `unicode-width`, `unicode-segmentation` | Liczba komórek na znak (szerokie/łączące), granice grafemów dla kroków kursora | 003 |
 | `regex` | Wyszukiwanie/zamiana w czasie liniowym | 006 |
 | `syntect` (Oniguruma; `fancy` dla WASM) | Podświetlanie składni gramatykami Sublime/TextMate | 008 |
@@ -81,6 +82,36 @@
 | `ed-mcp` (własny crate, tylko `serde`/`serde_json`) | Sidecar MCP `editlicious-mcp` i komunikaty mostu | 016 |
 | `@angular/*`, `@tauri-apps/api`, `rxjs`, `tslib` | Frontend | 001 |
 | `@angular/elements` (MIT, ta sama wersja co Angular) | Zamienia komponent edytora w Custom Element `<editlicious-editor>` (atrybuty ↔ wejścia, zdarzenia); tylko w paczce `pnpm build:element`, brak w aplikacji | 025 |
+
+## Co zachowuje zapis (033)
+
+Zapis umieszcza kompletną nową treść w pliku tymczasowym obok celu
+(`.<początek nazwy>.editlicious-<pid>-<n>.tmp`, krótkim nawet przy nazwie o długości 255 bajtów), synchronizuje go i
+wstawia w miejsce celu. To, co jest związane ze starym plikiem, zostaje wcześniej przekazane (`ed-core`,
+`document/meta.rs`):
+
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| Uprawnienia (tryb) | zachowane | zachowane | – |
+| Właściciel i grupa | zachowane (`chown`; gdy to niemożliwe, zapis w miejscu) | zachowane (tak samo) | zachowane |
+| Atrybuty rozszerzone (tagi Findera, `user.*`) | zachowane; ten, którego system nie pozwala ustawić, jest pomijany | zachowane (tak samo) | – |
+| ACL | zachowana | zachowana (podróżuje jako atrybut) | zachowana (DACL) |
+| Etykieta SELinux | – | zachowana, jeśli użytkownik może ją ustawić, inaczej reguła folderu | – |
+| „Ukryty” | zachowany | – | zachowany, jak pozostałe atrybuty |
+| Alternatywne strumienie danych | – | – | zachowane |
+| Data utworzenia | zachowana | **niezachowana** – Linux nie pozwala jej ustawić | zachowana |
+| Dowiązania twarde | zachowane: wszystkie nazwy widzą nową treść | zachowane | zachowane |
+| Dowiązanie symboliczne | pozostaje | pozostaje | pozostaje |
+
+- macOS/Linux: `rename` po przekazaniu. Windows: `ReplaceFileW` (plik zachowuje tożsamość); gdzie to zawodzi
+  (niektóre dyski sieciowe), `rename` jak dotąd, bez metadanych.
+- Plik o kilku nazwach, plik, którego właściciela nowy plik nie mógłby otrzymać, oraz plik, który można zapisać,
+  ale nie zastąpić (ACL zabrania usunięcia), są **zapisywane w miejscu** – z kompletnego pliku tymczasowego. Jeśli
+  to kopiowanie zostanie przerwane, plik tymczasowy pozostaje jedyną kompletną kopią, a błąd `write_interrupted` go
+  wskazuje.
+- Nie jest zachowany: i-węzeł przy zwykłym zapisie (jak przy każdym zapisie atomowym). Plików niezmiennych lub tylko
+  do odczytu nadal nie da się zapisać. Bez testów: zmiana właściciela (wymaga roota), ACL POSIX i SELinux w Linuksie,
+  ACL Windows, dyski sieciowe.
 
 ## Pomiary wydajności
 

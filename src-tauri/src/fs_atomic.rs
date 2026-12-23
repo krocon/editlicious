@@ -3,6 +3,11 @@
 //!
 //! Small helpers for config files written by the app: atomic replace and
 //! keeping a broken file aside instead of overwriting it.
+//!
+//! Only for the app's own files (settings.json, session.json, mcp.json …): the temp name is the
+//! file name plus a suffix of about 25 bytes, so the name must stay well below the 255 bytes a
+//! file system allows, and nothing that hangs on the old file is carried over. Documents of the
+//! user go through `ed_core::document::save::write_file` (design 033), which handles both.
 
 use std::fs;
 use std::io::{self, Write};

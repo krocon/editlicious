@@ -26,6 +26,8 @@ const EN = {
   openFailed: (name: string, why: string) => `“${name}” could not be opened: ${why}`,
   saveFailed: (name: string, why: string) => `“${name}” could not be saved: ${why}`,
   saved: (name: string) => `Saved ${name}.`,
+  writeInterrupted: (name: string, copy: string) =>
+    `Writing “${name}” broke off – the file is incomplete. Everything you wanted to save is in “${copy}”.`,
   encodingTitle: (enc: string) => `Encoding ${enc}`,
   encodingQuestion: (name: string, enc: string) =>
     `Read “${name}” again as ${enc} (if it shows wrong characters), or save it in ${enc} (convert)?`,
@@ -84,6 +86,8 @@ export const DOC_TEXTS = translatable('documents', EN, {
     openFailed: (name: string, why: string) => `„${name}“ konnte nicht geöffnet werden: ${why}`,
     saveFailed: (name: string, why: string) => `„${name}“ konnte nicht gespeichert werden: ${why}`,
     saved: (name: string) => `${name} gespeichert.`,
+    writeInterrupted: (name: string, copy: string) =>
+      `Das Schreiben von „${name}“ brach ab – die Datei ist unvollständig. Alles, was gespeichert werden sollte, liegt in „${copy}“.`,
     encodingTitle: (enc: string) => `Zeichenkodierung ${enc}`,
     encodingQuestion: (name: string, enc: string) =>
       `„${name}“ neu als ${enc} lesen (wenn Zeichen falsch aussehen) oder in ${enc} speichern (umwandeln)?`,
@@ -141,6 +145,8 @@ export const DOC_TEXTS = translatable('documents', EN, {
     openFailed: (name: string, why: string) => `Impossible d’ouvrir « ${name} » : ${why}`,
     saveFailed: (name: string, why: string) => `Impossible d’enregistrer « ${name} » : ${why}`,
     saved: (name: string) => `${name} enregistré.`,
+    writeInterrupted: (name: string, copy: string) =>
+      `L’écriture de « ${name} » a été interrompue – le fichier est incomplet. Tout ce qui devait être enregistré se trouve dans « ${copy} ».`,
     encodingTitle: (enc: string) => `Encodage ${enc}`,
     encodingQuestion: (name: string, enc: string) =>
       `Relire « ${name} » en ${enc} (si des caractères s’affichent mal) ou l’enregistrer en ${enc} (convertir) ?`,
@@ -197,6 +203,8 @@ export const DOC_TEXTS = translatable('documents', EN, {
     openFailed: (name: string, why: string) => `No se pudo abrir «${name}»: ${why}`,
     saveFailed: (name: string, why: string) => `No se pudo guardar «${name}»: ${why}`,
     saved: (name: string) => `${name} guardado.`,
+    writeInterrupted: (name: string, copy: string) =>
+      `La escritura de «${name}» se interrumpió: el archivo está incompleto. Todo lo que se iba a guardar está en «${copy}».`,
     encodingTitle: (enc: string) => `Codificación ${enc}`,
     encodingQuestion: (name: string, enc: string) =>
       `¿Volver a leer «${name}» como ${enc} (si muestra caracteres incorrectos) o guardarlo en ${enc} (convertir)?`,
@@ -253,6 +261,8 @@ export const DOC_TEXTS = translatable('documents', EN, {
     openFailed: (name: string, why: string) => `Nie udało się otworzyć „${name}”: ${why}`,
     saveFailed: (name: string, why: string) => `Nie udało się zapisać „${name}”: ${why}`,
     saved: (name: string) => `Zapisano ${name}.`,
+    writeInterrupted: (name: string, copy: string) =>
+      `Zapis pliku „${name}” został przerwany – plik jest niekompletny. Wszystko, co miało zostać zapisane, znajduje się w „${copy}”.`,
     encodingTitle: (enc: string) => `Kodowanie ${enc}`,
     encodingQuestion: (name: string, enc: string) =>
       `Odczytać „${name}” ponownie jako ${enc} (gdy znaki wyglądają błędnie) czy zapisać w ${enc} (przekonwertować)?`,
@@ -309,6 +319,8 @@ export const DOC_TEXTS = translatable('documents', EN, {
     openFailed: (name: string, why: string) => `Не удалось открыть «${name}»: ${why}`,
     saveFailed: (name: string, why: string) => `Не удалось сохранить «${name}»: ${why}`,
     saved: (name: string) => `Сохранено: ${name}.`,
+    writeInterrupted: (name: string, copy: string) =>
+      `Запись «${name}» прервалась – файл неполон. Всё, что должно было быть сохранено, находится в «${copy}».`,
     encodingTitle: (enc: string) => `Кодировка ${enc}`,
     encodingQuestion: (name: string, enc: string) =>
       `Прочитать «${name}» заново как ${enc} (если символы отображаются неверно) или сохранить в ${enc} (преобразовать)?`,

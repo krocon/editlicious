@@ -27,6 +27,14 @@ regex = "1.11"
 # design 008: syntax highlighting with the Sublime/TextMate grammars (legacy wish); regex engine via features
 syntect = { version = "5.3", default-features = false, features = ["default-syntaxes", "yaml-load"] }
 
+# design 033: what a file carries besides its bytes – extended attributes, ACL and flags (Unix),
+# `ReplaceFileW` and the link count (Windows). Both crates are in the dependency tree anyway.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
 [features]
 # design 008 E5: Oniguruma (C, ~3.5× faster) for the app; the pure-Rust engine for WebAssembly
 default = ["onig"]
