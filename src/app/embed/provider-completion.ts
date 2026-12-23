@@ -197,6 +197,11 @@ export class ProviderCompletion implements ExternalCompletion {
   /** The request on its way: where it was asked and why. */
   private asked: { line: number; wordFrom: number; trigger: Trigger } | null = null;
   private open: Open | null = null;
+  /**
+   * Entries being taken: chosen, but the keys typed before the choice are still on their way
+   * to the engine. Their answers must not open the list again over the finished word.
+   */
+  private taking = 0;
 
   bind(view: ExternalCompletionView): void {
     this.view = view;
@@ -220,7 +225,7 @@ export class ProviderCompletion implements ExternalCompletion {
   // ------------------------------------------------------------------ what the view tells
 
   after(cmd: Command): void {
-    if (!this.on()) return;
+    if (!this.on() || this.taking) return;
     switch (cmd.type) {
       case 'type': {
         const ch = Array.from(cmd.text).at(-1) ?? '';
@@ -293,23 +298,28 @@ export class ProviderCompletion implements ExternalCompletion {
     if (!o || !p || !view) return;
     const id = view.docId();
     this.close();
+    this.taking++;
     // in the order of the keys: what was typed before the choice is part of the word
     void view.enqueue(async () => {
-      const ctx = await this.api.completionContext(id, false);
-      if (!ctx.single || ctx.line !== o.line || ctx.ch < o.wordFrom) return;
-      let from: Pos = { line: o.line, ch: o.wordFrom };
-      let to: Pos = { line: ctx.line, ch: ctx.ch };
-      const range = p.item.range;
-      if (range) {
-        from = enginePos(range.start);
-        const end = enginePos(range.end);
-        if (before(to, end)) to = end;
+      try {
+        const ctx = await this.api.completionContext(id, false);
+        if (!ctx.single || ctx.line !== o.line || ctx.ch < o.wordFrom) return;
+        let from: Pos = { line: o.line, ch: o.wordFrom };
+        let to: Pos = { line: ctx.line, ch: ctx.ch };
+        const range = p.item.range;
+        if (range) {
+          from = enginePos(range.start);
+          const end = enginePos(range.end);
+          if (before(to, end)) to = end;
+        }
+        const text = String(p.item.insertText ?? p.item.label);
+        const cmd: Command = p.item.snippet
+          ? { type: 'insertSnippet', template: text, from, to, vars: dateVars() }
+          : { type: 'replaceRange', from, to, text, caret: true };
+        await this.api.command(id, cmd);
+      } finally {
+        this.taking--;
       }
-      const text = String(p.item.insertText ?? p.item.label);
-      const cmd: Command = p.item.snippet
-        ? { type: 'insertSnippet', template: text, from, to, vars: dateVars() }
-        : { type: 'replaceRange', from, to, text, caret: true };
-      await this.api.command(id, cmd);
     });
   }
 

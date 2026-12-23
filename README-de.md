@@ -43,7 +43,7 @@ gebaut mit [Tauri 2](https://tauri.app), Angular 22 (zoneless, Signals) und Rust
 - **Sechs Oberflächensprachen** – Englisch, Deutsch, Französisch, Spanisch, Polnisch und Russisch
   (`en`, `de`, `fr`, `es`, `pl`, `ru`), mit automatischer System-/Browser-Erkennung (`auto`/`system`).
 
-> Aktuelles Release: **1.2.0** – [Release Notes](https://github.com/krocon/editlicious/releases). Wie es entstanden ist,
+> Aktuelles Release und seine Release Notes: [Releases](https://github.com/krocon/editlicious/releases/latest). Wie es entstanden ist,
 > Prompt für Prompt: [`prompts/README.md`](prompts/README.md).
 
 ![editlicious mit einer Rust-Datei, der Suchleiste und Treffermarkierungen in der Scrollleiste](site/img/main.png)
@@ -62,7 +62,7 @@ Keine Telemetrie, kein Konto, keine Update-Pings.
 
 ## Webseite und Live-Demo
 
-`site/` enthält die Produktseite (eine statische HTML-Datei, kein JavaScript) und `site/demo/` eine Live-Demo, die die
+`site/` enthält die Produktseite (eine statische HTML-Datei, die ohne JavaScript funktioniert; ein kleines lokales Skript schaltet die Sprache um) und `site/demo/` eine Live-Demo, die die
 echte Editor-Engine (`ed-core`) als WebAssembly im Browser ausführt. Siehe [`site/README.md`](site/README.md);
 `pnpm site:demo` baut die Engine neu, `pnpm site:test` prüft die Seite.
 

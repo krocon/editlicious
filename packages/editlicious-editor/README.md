@@ -11,7 +11,8 @@ worker, so even sorting or replacing in 100 MB never blocks your page.
 <editlicious-editor language="Rust" scheme="one" style="height: 400px"></editlicious-editor>
 ```
 
-That is all: no framework, no build step, no global CSS. Try it live:
+That is all: no framework, no build step, no global CSS (loading it from another origin like this needs a version
+newer than 1.4.1). Try it live:
 [krocon.de/products/editlicious/demo](https://krocon.de/products/editlicious/demo/).
 
 ## Why editlicious-editor
@@ -61,8 +62,37 @@ import { initEditlicious } from 'editlicious-editor';
 await initEditlicious({ wasmUrl: '/assets/ed_wasm_bg.wasm', glueUrl: '/assets/ed_wasm.js' });
 ```
 
-With a Content Security Policy, allow `script-src 'wasm-unsafe-eval'` and `worker-src 'self'`; without workers, use
-`initEditlicious({ worker: false })` (the engine then runs on the main thread).
+### Where the engine runs
+
+The engine starts the best way your page allows – nothing to configure:
+
+| | When | `engine` |
+|---|---|---|
+| 1 | The library is served from your page's own origin (bundled or copied): a web worker started directly | `worker` |
+| 2 | The library comes from another origin (a CDN): a web worker may not be started from another origin, so it is started from a `blob:` that imports the worker module | `blob-worker` |
+| 3 | No worker can be started (a Content Security Policy forbids it), or you asked for it with `initEditlicious({ worker: false })`: the main thread. Very large texts can then block the page for a moment; the console says so | `main-thread` |
+
+`initEditlicious()` resolves to `{ engine }` with the way that was taken. If the engine cannot be started at all (the
+`.wasm` is not found, WebAssembly is not allowed), `initEditlicious()` rejects and every editor sends
+[`ed-error`](#events) – an editor never stays empty without telling the page.
+
+```js
+const { engine } = await initEditlicious();
+if (engine === 'main-thread') console.warn('no worker – very large texts may block the page');
+```
+
+### Content Security Policy
+
+`CDN` stands for the origin the library is loaded from, e.g. `https://cdn.jsdelivr.net`.
+
+| Way | Directives |
+|---|---|
+| 1 – own origin | `script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'` |
+| 2 – another origin | `script-src CDN 'wasm-unsafe-eval'; worker-src blob: CDN; connect-src CDN` – the worker module is imported by the worker, and what a module worker imports is checked against `worker-src` |
+| 3 – main thread | `script-src CDN 'wasm-unsafe-eval'; connect-src CDN` (or `'self'` instead of `CDN`) |
+
+Always: `style-src 'unsafe-inline'` – the component's styles live in its shadow root. A policy that does not allow
+the worker is no error: the editor falls back to way 3.
 
 ## Attributes and properties
 
@@ -261,6 +291,7 @@ Events bubble and cross the shadow boundary (`composed`).
 | Event | `detail` |
 |---|---|
 | `ed-ready` | – (the engine session is up) |
+| `ed-error` | `{ message }` – the engine did not start (see [Where the engine runs](#where-the-engine-runs)); this editor stays empty |
 | `ed-change` | `{ revision, dirty, lineCount, charCount }` – never the text itself |
 | `ed-marker-click` | `{ owner, index, start, end, severity, message }` – a click on a [marker](#markers) or its gutter symbol; `index` is its place in the list you set |
 | `ed-caret` | `{ line, ch, selChars, selLines, carets, selStart, selEnd }` (1-based; `selStart`/`selEnd`: the primary selection in document order, both the caret when nothing is selected) |

@@ -12,7 +12,7 @@
   `docs/legacy-analysis.md` („legacy §N“). Der Quellcode der Vorlage liegt auf Marcs Mac unter
   `~/IdeaProjects/java-k-editor/Editor` (in Remote-Sitzungen per `device_bash` lesen).
 - Code aus **comic-commander-tauri** oder **files-and-folders-tauri** (beide öffentlich auf GitHub, MIT, gleicher
-  Autor) darf übernommen werden – mit Herkunftsvermerk im Modulkopf und den zugehörigen Tests (CLAUDE.md §8).
+  Autor) darf übernommen werden – mit Herkunftsvermerk im Modulkopf und den zugehörigen Tests (CLAUDE.md §7).
 - Abhängigkeiten prüfen: jeder Prompt nennt, welche Prompts vorher fertig sein müssen (`prompts/README.md`).
 - Toolchain: `node -v` ≥ 22.22.3, `pnpm -v`, `cargo -V`; `pnpm install`; einmal `pnpm check`.
 
@@ -23,7 +23,7 @@
 | 1 | Design-Dokument `prompts/NNN-<slug>.design.md` (Entscheidungen E1…, Verträge, Tests) |
 | 2 | Rust: Tests zuerst, dann Implementierung |
 | 3 | Frontend: Tests zuerst, dann Implementierung |
-| 4 | Ende-zu-Ende in der echten App (im Container: Debug-Build + Xvfb, CLAUDE.md §9) |
+| 4 | Ende-zu-Ende in der echten App (lokal: `scripts/app-e2e.mjs`; im Container: Debug-Build + Xvfb – CLAUDE.md §5 und §8) |
 | 5 | Doku: `docs/architecture.md`, README, CLAUDE.md, Prompt-Status |
 | 6 | `pnpm check` grün, Commit + Push auf `main`, Prompt nach `prompts/done/` |
 

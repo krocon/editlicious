@@ -133,7 +133,15 @@ export interface EdCaret {
   selEnd: EdPos;
 }
 
-/** Set by `element.ts`: the outputs also go out as DOM events `ed-change`, `ed-caret`, `ed-ready`. */
+/** Why the engine did not start (`ed-error`). */
+export interface EdError {
+  message: string;
+}
+
+/**
+ * Set by `element.ts`: the outputs also go out as DOM events `ed-change`, `ed-caret`,
+ * `ed-ready`, `ed-error`.
+ */
 export const EMIT_DOM_EVENTS = new InjectionToken<boolean>('EMIT_DOM_EVENTS', {
   providedIn: 'root',
   factory: () => false,
@@ -309,6 +317,8 @@ export class EditliciousEditor {
   /** A click on a marker of the page or its gutter symbol (`ed-marker-click`). */
   readonly markerClick = output<EdMarkerInfo>();
   readonly ready = output<void>();
+  /** The engine did not start (`ed-error`): this editor stays empty (design 034 E3). */
+  readonly engineError = output<EdError>();
 
   protected readonly settings = inject(EmbeddedSettings);
   protected readonly dialogs = inject(DialogService);
@@ -442,6 +452,12 @@ export class EditliciousEditor {
     } catch (e) {
       this.startResolve(null);
       console.error('editlicious: the engine did not start', e);
+      // never an empty editor without a sign to the page (design 034 E3)
+      const error: EdError = { message: e instanceof Error ? e.message : String(e) };
+      if (!this.destroyed) {
+        this.engineError.emit(error);
+        this.dispatch('ed-error', error);
+      }
     }
   }
 

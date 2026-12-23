@@ -31,7 +31,7 @@
 | Frontend-Tests | `pnpm test` (Vitest + jsdom über `ng test`), `pnpm test:watch` |
 | Lint / Format | `pnpm lint`, `pnpm format`, `pnpm format:check` |
 | Frontend-Build | `pnpm build` |
-| Einbettbare Komponente | `pnpm build:element` (→ `dist/element/editlicious-editor/`, `site/embed/lib/`), danach `node scripts/embed-e2e.mjs` (Playwright, headless); `pnpm host-theme` nach Änderungen an `src/styles.css` |
+| Einbettbare Komponente | `pnpm build:element` (→ `dist/element/editlicious-editor/`, `site/embed/lib/`), danach `pnpm element:e2e` (Playwright: Start von eigener/fremder Origin und mit strenger CSP in Chromium, Firefox, WebKit, dann die Demo-Seite; Browser einmalig mit `pnpm exec playwright install chromium firefox webkit`) und `pnpm element:pack` (npm-Paket prüfen); `pnpm npm:status` vergleicht npm mit `package.json`; `pnpm host-theme` nach Änderungen an `src/styles.css` |
 | Rust | `pnpm rust:fmt`, `pnpm rust:lint` (clippy `-D warnings`), `pnpm rust:test` (ganzer Workspace inkl. `ed-core`) |
 | Messungen | `cd src-tauri && cargo test -p ed-core --release -- --ignored --nocapture measure_` |
 | Alles prüfen | `pnpm check` |
@@ -131,7 +131,8 @@ docs/                         architecture.md (Entscheidungen, Commands, Abhäng
                               completion.md (Vervollständigung, eigene Wortlisten) – für Nutzer
 packages/editlicious-editor/  npm-Paket des Elements: package.json-Vorlage, Typen (.d.ts), README (025 E14)
 prompts/                      Feature-Prompts (Index README.md), done/
-site/                         Werbe-Webseite (index.html ohne JS) + demo/ (Engine als WebAssembly, pkg/ vom Workflow)
+site/                         Werbe-Webseite (index.html, funktioniert ohne JS; i18n.js schaltet nur die Sprache)
+                              + demo/ (Engine als WebAssembly, pkg/ vom Workflow)
                               + embed/ (Beispielseite mit zwei `<editlicious-editor>`, lib/ von `pnpm build:element`)
   src-tauri/wasm/             Crate `ed-wasm` (wasm-bindgen-Bindung von ed-core, außerhalb des Workspaces)
 ```
@@ -169,7 +170,9 @@ site/                         Werbe-Webseite (index.html ohne JS) + demo/ (Engin
   `preventDefault`.
 - **Wenig Ablenkung**: neue sichtbare Bedienelemente nur mit Begründung; Funktionen gehören in Aktionen,
   Befehlspalette und (ausblendbares) Menü.
-- **Neue Abhängigkeiten** (npm oder crates) nur mit kurzer Begründung in `docs/architecture.md`. Keine
+- **Neue Abhängigkeiten** (npm oder crates) nur mit kurzer Begründung in `docs/architecture.md`. Ändern sich die
+  Abhängigkeiten von `ed-core`, auch `src-tauri/wasm/Cargo.lock` nachziehen (eigener Workspace; `pnpm wasm:lock`
+  in `pnpm check` meldet den Rückstand, `cargo metadata --manifest-path src-tauri/wasm/Cargo.toml` behebt ihn). Keine
   UI-Frameworks; Styling mit CSS (natives Nesting) + Tokens aus `src/styles.css` – kein SCSS.
 - **Texte** nur aus Katalogen (`*-texts.ts` über `translatable()` aus `core/i18n`, Englisch = Quelle, Deutsch
   daneben; Aktionsnamen deutsch in `action-catalog.de.ts`). `catalogs.spec.ts` prüft Vollständigkeit.
@@ -201,8 +204,9 @@ site/                         Werbe-Webseite (index.html ohne JS) + demo/ (Engin
 
 ## 8. Arbeitsumgebung für Claude (Remote-Sitzung)
 
-- Das Repo liegt auf Marcs Mac (`~/WebstormProjects/editlicious`). Gebaut, getestet und gepusht wird in der
-  **Cloud-Umgebung** (Klon über `add_repo` mit Schreibrecht; Push auf `main` funktioniert, Stand 26.10.2026).
+- Das Repo liegt auf Marcs Mac (`~/dev.nosync/editlicious`). Sitzungen laufen entweder dort (lokal: alles direkt,
+  Ende-zu-Ende mit `scripts/app-e2e.mjs`) oder in der **Cloud-Umgebung** (Klon über `add_repo` mit Schreibrecht;
+  Push auf `main` funktioniert, Stand 26.10.2026) – die folgenden Punkte gelten für die Cloud.
 - Die Vorlage liegt auf dem Mac (`~/IdeaProjects/java-k-editor/Editor`) – per `device_bash` lesen. Die
   Schwesterprojekte sind öffentlich: `git clone --depth 1 https://github.com/krocon/comic-commander-tauri`.
 - Container einrichten: `apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev

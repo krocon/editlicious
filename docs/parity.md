@@ -23,7 +23,7 @@ belegt. ✅ = vorhanden, ◐ = anders gelöst, ✗ = fehlt (→ Folge-Ideen unte
 | Mark Text / Clear All Markers (10 Farben) | Ctrl+Shift+F7 / F8 | `edit.toggleMarker` / `edit.clearMarkers` (10 Farben, in der Scrollleiste) | gleich | ✅ | Rust `markers_colour_words`; editor-view.spec „draws word markers …“ |
 | Fold Selection / Unfold All | Ctrl+Shift+8 / Ctrl+Shift+Alt+F | – | – | ✗ | – |
 | Toggle Word Wrap | Ctrl+Shift+W | `view.wordWrap` (Engine, Reihen) | Alt+Z | ◐ Kürzel | Rust `wrap_*`; editor-view.spec „draws wrapped lines …“ |
-| Toggle Color Style | F12 | `view.nextScheme` (5 Schemata) | F12 | ✅ | chrome.store.spec „cycles the colour schemes with F12 (legacy)“ |
+| Toggle Color Style | F12 | `view.nextScheme` (13 Schemata und „auto“, hell → dunkel) | F12 | ✅ | chrome.store.spec „cycles the colour schemes with F12 (legacy)“ |
 | Toggle Line Numbers | Ctrl+L | `view.lineNumbers` (absolut/relativ/aus) | Ctrl+Shift+L | ◐ Kürzel | settings.store.spec „line numbers cycle …“ |
 | Toggle Indentation Lines | Ctrl+Alt+L | `view.indentGuides` | Ctrl+Alt+L | ✅ | Rust `frame_lines_carry_their_indentation`; editor-view.spec |
 | Toggle Main Menu | Ctrl+M | `view.toggleMenuBar` (Alt zeigt sie einmal) | Ctrl+M | ✅ | menu-bar spec „shows the menu bar for one use or for good“ |
@@ -43,7 +43,8 @@ belegt. ✅ = vorhanden, ◐ = anders gelöst, ✗ = fehlt (→ Folge-Ideen unte
 
 Dazu neu (nicht in der Vorlage): Suchen/Ersetzen mit Verlauf und Zählung, Gehe zu Zeile, mehrere Cursor,
 Blockauswahl, Zeilen verschieben/duplizieren/verbinden, Leerraum-Befehle, Kodierungen lesen/umwandeln,
-Zeilenenden umwandeln, Sitzung wiederherstellen, Änderungen von außen, Deutsch/Englisch, Befehlspalette.
+Zeilenenden umwandeln, Sitzung wiederherstellen, Änderungen von außen, Oberfläche in sechs Sprachen (Englisch,
+Deutsch, Französisch, Spanisch, Polnisch, Russisch), Befehlspalette.
 
 ## Folge-Ideen (Lücken)
 

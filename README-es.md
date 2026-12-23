@@ -45,7 +45,7 @@ el mismo motor, un **componente web** para tus propias páginas
 - **Seis idiomas de interfaz** – inglés, alemán, francés, español, polaco y ruso (`en`, `de`, `fr`, `es`, `pl`, `ru`),
   con detección automática del sistema o del navegador (`auto`/`system`).
 
-> Versión actual: **1.2.0** – [notas de la versión](https://github.com/krocon/editlicious/releases). Cómo se construyó,
+> Versión actual y sus notas: [Releases](https://github.com/krocon/editlicious/releases/latest). Cómo se construyó,
 > prompt a prompt: [`prompts/README.md`](prompts/README.md).
 
 ![editlicious con un archivo Rust, la barra de búsqueda y marcas en la barra de desplazamiento](site/img/main.png)
@@ -65,7 +65,7 @@ Sin telemetría, sin cuentas, sin comprobaciones automáticas de actualización.
 
 ## Sitio web y demo en vivo
 
-`site/` contiene la página promocional (un único archivo HTML estático, sin JavaScript) y `site/demo/`, una demo en
+`site/` contiene la página promocional (un único archivo HTML estático que funciona sin JavaScript; un pequeño script local cambia el idioma) y `site/demo/`, una demo en
 vivo que ejecuta el motor real de edición (`ed-core`) en el navegador como WebAssembly. Consulta
 [`site/README.md`](site/README.md); `pnpm site:demo` recompila el motor y `pnpm site:test` comprueba la página.
 

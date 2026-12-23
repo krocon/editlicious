@@ -2,7 +2,7 @@
 
 > **Slug:** `web-component-cdn` · **Herkunft:** Durchsicht vom 23.12.2026, Punkte 1 und 11 · **Braucht:** 025 ·
 > **Umfang:** M
-> Lies zuerst [000-arbeitsweise.md](000-arbeitsweise.md).
+> Lies zuerst [000-arbeitsweise.md](../000-arbeitsweise.md).
 
 ## Ziel
 

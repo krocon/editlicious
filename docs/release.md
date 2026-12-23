@@ -25,6 +25,7 @@ pnpm version:check          # part of `pnpm check` and both workflows
 |---|---|---|
 | **Pre-flight** | Verifies matching versions (and = tag), runs all `scripts/*.test.mjs`, generates release notes since the last tag (into the run summary and the draft); for drafts: creates **the single** draft release (or reuses one from an earlier run) and passes its ID to the package jobs – letting them create it themselves produced two drafts on v1.3.0 | always |
 | **Packages (macos / linux / windows)** | `pnpm notices:check`, optional signing, build with `tauri-action`; then `scripts/collect-packages.mjs`: verifies all expected packages exist (dmg + app / msi + setup.exe / deb + rpm + AppImage), writes sizes and SHA-256 to the summary. Linux: `.deb` contains binary, licence notices and `.desktop` with `%F`/`MimeType`. macOS: universal app (x86_64 + arm64), licence notices included, document types ranked `Alternate`. Artifact `packages-<os>` (14 days) | always |
+| **npm package** | Builds engine and element from the commit, `pnpm element:pack`, `npm publish --dry-run`; publishes only with npm = `publish` and `NPM_TOKEN` (see “npm package”) | always (dry run) |
 | **SHA256SUMS.txt** | One checksum file covering all packages, verified with `sha256sum -c`; uploaded as artifact and – for drafts – attached to the release. For drafts it is computed from the files **on the release** (`scripts/release-sums.mjs`): `tauri-action` repacks the macOS `.app` itself (`editlicious_universal.app.tar.gz`, different bytes than our archive); all other packages on the release must match the build byte-for-byte | always |
 
 | Trigger | Result |
@@ -130,6 +131,24 @@ installer (SHA-256, DigiCert timestamp). Keys on hardware/HSM (common today): us
 ### Linux
 
 No signature required.
+
+## npm package `editlicious-editor` (prompt 034)
+
+The web component is published to npm separately from the app – **only on Marc's word**, never by a tag.
+
+- **Is npm behind?** `pnpm npm:status` compares the version on npm with `package.json`. The release workflow runs it
+  in the pre-flight job and writes the answer into the run summary – a hint, never an error.
+- **Every release run** has a job **npm package**: it builds the engine and the element from the commit, checks the
+  package (`pnpm element:pack`: file list, version, size) and runs `npm publish --dry-run` – what would go out is in
+  the log.
+- **Publishing:** Actions → **Release** → Run workflow with **npm = `publish`**. Needs the repository secret
+  `NPM_TOKEN` (an npm *granular access token* with read/write for `editlicious-editor`; npmjs.com → Access Tokens).
+  The job publishes with `--provenance`: npm shows the package as built by this repository's workflow. Without the
+  secret the job fails with a clear message; a version that is already on npm is refused by npm.
+- **By hand** (the same result without provenance): `pnpm build:element && pnpm element:pack`, then
+  `npm publish --access public` in `dist/element/editlicious-editor/`.
+- After publishing: `pnpm npm:status` says “up to date”; the first example of the package README (script from a CDN)
+  works from the first version published after 1.4.1 – 1.3.0 cannot start its engine from another origin.
 
 ## Open items
 

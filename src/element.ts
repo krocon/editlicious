@@ -24,6 +24,7 @@ import {
 import { initEditlicious } from './app/embed/engine';
 
 export { initEditlicious };
+export type { EditliciousEngine, EditliciousInit, EngineMode } from './app/embed/engine';
 export type {
   CompletionSources,
   EdCaret,
@@ -32,6 +33,7 @@ export type {
   EdCompletionItem,
   EdCompletionProvider,
   EdCompletionResult,
+  EdError,
   EdMarker,
   EdMarkerInfo,
   EdPos,

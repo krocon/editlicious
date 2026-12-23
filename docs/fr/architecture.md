@@ -81,6 +81,7 @@
 | JetBrains Mono 2.304 (OFL-1.1, police embarquée) | Police fixe de l'export vidéo (polices de repli uniquement sur demande explicite) | 017 |
 | `ed-mcp` (crate interne, uniquement `serde`/`serde_json`) | Sidecar MCP `editlicious-mcp` et messages du pont | 016 |
 | `@angular/*`, `@tauri-apps/api`, `rxjs`, `tslib` | Frontend | 001 |
+| `playwright` 1.66.1 (dev, Apache-2.0, version figée) | Pilote le composant web dans Chromium, Firefox et WebKit (`scripts/embed-e2e.mjs`) – les règles d’origine d’un worker et une CSP ne se testent pas dans jsdom. La version figée est la clé du cache des navigateurs en CI ; les navigateurs se téléchargent à part | 034 |
 | `@angular/elements` (MIT, même version qu'Angular) | Transforme le composant éditeur en Custom Element `<editlicious-editor>` (attributs ↔ entrées, événements) ; uniquement dans le bundle `pnpm build:element`, absent de l'app | 025 |
 
 ## Ce que l’enregistrement conserve (033)
@@ -172,13 +173,25 @@ la langue est pilotée par `ui-language` via `useLanguage()`).
 partagent un seul module WASM (`initEditlicious`). `src/element.ts` enregistre `<editlicious-editor>`
 (`@angular/elements`, zoneless).
 Build : `pnpm build:element` → `dist/element/editlicious-editor/` et `site/embed/lib/` (page d'exemple `site/embed/`).
-Vérification : `node scripts/embed-e2e.mjs` (Playwright, si disponible). Tailles au 10/11/2026 (après 026–030, sans
+Vérification : `pnpm element:e2e` (Playwright ; en CI, un navigateur manquant est une erreur) et `pnpm element:pack` (le paquet npm). Tailles au 10/11/2026 (après 026–030, sans
 `wasm-opt`) : `editlicious-editor.js` 347 Ko (105 Ko gzip), worker 2 Ko, `ed_wasm.js` 25 Ko, `ed_wasm_bg.wasm` 3,7 Mo
 (1,2 Mo gzip).
 `dist/element/editlicious-editor/` constitue aussi le paquet npm `editlicious-editor` (modèles pour `package.json`,
 types et [README](../../packages/editlicious-editor/README.md) dans `packages/editlicious-editor/` ; publication
 uniquement sur instruction). `playScript()` rejoue des scripts de frappe sur sa propre session (`scriptSteps` issu
 d'`ed-wasm`, 025 E13).
+
+**Démarrage du moteur (034) :** `engine.ts` essaie trois voies et indique celle qui a été prise
+(`initEditlicious()` → `{ engine }`) : un worker démarré directement (bibliothèque sur l’origine de la page), un
+worker démarré depuis un `blob:` qui importe le module du worker (bibliothèque sur une autre origine, par exemple
+un CDN – un script de worker ne peut pas changer d’origine, un import de module le peut) et le fil principal.
+Seul un worker qui n’a pas pu *démarrer* mène à la voie suivante ; un moteur qui ne peut pas être *chargé* échoue
+aussitôt, `initEditlicious()` est rejetée et chaque éditeur envoie `ed-error`. L’adresse du fichier worker empaqueté
+vient de la seule expression `new Worker(new URL(…, import.meta.url))` que la compilation réécrit – écrite avec une
+classe de remplacement, afin de la connaître même là où le vrai constructeur lève une exception. Sous une CSP, la
+voie blob exige `worker-src blob: <origine>` (ce qu’importe un worker de module relève de `worker-src` ; mesuré
+dans Chromium, Firefox et WebKit) – tableau dans le README du paquet. Le job CI « Web component » compile le
+moteur, l’élément et le paquet du commit et exécute le test de bout en bout dans les trois navigateurs.
 
 **Couleurs externes (026) :** Le contrat de couleurs public repose sur les jetons `--ed-*`, `--syn-*`, `--color-*`,
 `--shadow-popup` du premier bloc de `src/styles.css` – posés sur l'élément, ils l'emportent sur le `scheme` choisi

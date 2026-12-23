@@ -1,38 +1,201 @@
 #!/usr/bin/env node
-// End-to-end check of the embedded editor (prompt 025): `pnpm build:element`, then
-// `node scripts/embed-e2e.mjs` serves site/ and drives site/embed/ in headless Chromium
-// (Playwright – not a dependency of the project: present in the dev container and in CI images
-// that have it; without it the script says so and stops).
+// End-to-end check of the embedded editor (prompts 025–031, 034): `pnpm build:element`, then
+// `node scripts/embed-e2e.mjs`.
+//
+// 1. The demo page site/embed/ in headless Chromium: everything the component can do.
+// 2. How the engine starts (prompt 034), in Chromium, Firefox and WebKit: library from the
+//    page's own origin, from another origin (a CDN), each with and without a strict Content
+//    Security Policy, and a start that fails.
+//
+// Playwright is a dev dependency; its browsers are not (`pnpm exec playwright install chromium
+// firefox webkit`). Without them the script says so and stops – in CI (`CI` set) that is an error.
+// `ONLY=start` or `ONLY=demo` runs one part, `BROWSERS=chromium` fewer browsers.
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const site = fileURLToPath(new URL('../site/', import.meta.url));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css' };
+const ENGINES = (process.env.BROWSERS ?? 'chromium,firefox,webkit').split(',');
+const only = process.env.ONLY ?? '';
 
-let chromium;
-try {
-  ({ chromium } = createRequire(import.meta.url)('playwright'));
-} catch {
-  console.log('playwright is not installed – skipped');
-  process.exit(0);
+/** Not being able to test is an error where tests must run. */
+function skip(why) {
+  console.log(`${why} – skipped`);
+  process.exit(process.env.CI ? 1 : 0);
 }
 
-const server = createServer(async (req, res) => {
-  const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
-  const file = join(site, path.endsWith('/') ? path + 'index.html' : path);
-  try {
-    const body = await readFile(file);
-    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
-    res.end(body);
-  } catch {
-    res.writeHead(404).end();
+let playwright;
+try {
+  playwright = createRequire(import.meta.url)('playwright');
+} catch {
+  skip('playwright is not installed (pnpm install)');
+}
+for (const name of ENGINES) {
+  if (!existsSync(playwright[name].executablePath())) {
+    skip(`the ${name} of playwright is not installed (pnpm exec playwright install ${ENGINES.join(' ')})`);
   }
-});
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const url = `http://127.0.0.1:${server.address().port}/embed/`;
+}
+if (!existsSync(join(site, 'embed', 'lib', 'editlicious-editor.js'))) skip('site/embed/lib is missing (pnpm build:element)');
+const { chromium } = playwright;
+
+// ---------------------------------------------------------------- servers
+
+/** The page that starts one editor the way the query says (prompt 034). */
+const START_PAGE = `<!doctype html>
+<meta charset="utf-8">
+<title>start</title>
+<div id="host"></div>
+<script type="module" src="/__start.js"></script>
+`;
+
+/**
+ * `mode=readme`: the element is on the page and the library is just loaded – the first example
+ * of the package's README. `mode=init`: `initEditlicious(init)` first, then the element.
+ */
+const START_SCRIPT = `const q = new URLSearchParams(location.search);
+const lib = q.get('lib');
+const result = (window.result = { events: [], violations: [] });
+// what the Content Security Policy refused (a way that is not allowed is expected to be tried)
+addEventListener('securitypolicyviolation', (e) => result.violations.push(e.violatedDirective + ' ' + e.blockedURI));
+const add = () => {
+  const el = document.createElement('editlicious-editor');
+  el.id = 'x';
+  el.setAttribute('value', 'hello\\nworld');
+  el.style.cssText = 'display:block;height:200px';
+  el.addEventListener('ed-ready', () => result.events.push('ready'));
+  el.addEventListener('ed-error', (e) => {
+    result.events.push('error');
+    result.error = e.detail;
+  });
+  document.getElementById('host').append(el);
+};
+try {
+  if (q.get('mode') === 'readme') add();
+  const m = await import(lib + 'editlicious-editor.js');
+  result.init = await m.initEditlicious(JSON.parse(q.get('init') ?? '{}'));
+} catch (e) {
+  result.initError = String(e);
+}
+if (q.get('mode') !== 'readme') add();
+result.done = true;
+`;
+
+/** Content Security Policies by name; `LIB` is the origin the library comes from. */
+const POLICIES = {
+  // way a: everything from the page's own origin
+  self: "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'unsafe-inline'",
+  // way b: the library from another origin, its worker started from a blob. The worker module
+  // is imported by the worker, and what a module worker imports falls under `worker-src`
+  // (measured in Chromium, Firefox and WebKit) – so the library's origin stands there too
+  blob: "default-src 'none'; script-src 'self' LIB 'wasm-unsafe-eval'; worker-src blob: LIB; connect-src LIB; style-src 'unsafe-inline'",
+  // way c: no worker allowed at all
+  noworker: "default-src 'none'; script-src 'self' LIB 'wasm-unsafe-eval'; worker-src 'none'; connect-src LIB; style-src 'unsafe-inline'",
+};
+
+function serve(dir, { cors = false } = {}) {
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://x');
+    const headers = cors ? { 'access-control-allow-origin': '*' } : {};
+    if (url.pathname === '/__start.html') {
+      const policy = POLICIES[url.searchParams.get('csp')];
+      if (policy) headers['content-security-policy'] = policy.replaceAll('LIB', new URL(url.searchParams.get('lib')).origin);
+      res.writeHead(200, { ...headers, 'content-type': 'text/html' });
+      return res.end(START_PAGE);
+    }
+    if (url.pathname === '/__start.js') {
+      res.writeHead(200, { ...headers, 'content-type': 'text/javascript' });
+      return res.end(START_SCRIPT);
+    }
+    const path = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '');
+    const file = join(dir, path.endsWith('/') ? path + 'index.html' : path);
+    try {
+      const body = await readFile(file);
+      res.writeHead(200, { ...headers, 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
+      res.end(body);
+    } catch {
+      res.writeHead(404, headers).end();
+    }
+  });
+  return new Promise((r) => server.listen(0, '127.0.0.1', () => r(server)));
+}
+
+const server = await serve(site);
+// the "CDN": another origin (another port) that allows everyone to read
+const cdn = await serve(join(site, 'embed', 'lib'), { cors: true });
+const origin = `http://127.0.0.1:${server.address().port}`;
+const cdnOrigin = `http://127.0.0.1:${cdn.address().port}`;
+const url = `${origin}/embed/`;
+
+const check = (ok, what) => {
+  if (!ok) {
+    console.error(`✗ ${what}`);
+    process.exitCode = 1;
+  } else console.log(`✓ ${what}`);
+};
+
+// ---------------------------------------------------------------- how the engine starts (034)
+
+const sameLib = `${origin}/embed/lib/`;
+const cdnLib = `${cdnOrigin}/`;
+const START_CASES = [
+  { name: 'own origin', lib: sameLib, mode: 'readme', engine: 'worker' },
+  { name: 'own origin, strict CSP', lib: sameLib, mode: 'readme', csp: 'self', engine: 'worker' },
+  { name: 'other origin (the README example)', lib: cdnLib, mode: 'readme', engine: 'blob-worker' },
+  { name: 'other origin, CSP with worker-src blob: and the origin', lib: cdnLib, mode: 'readme', csp: 'blob', engine: 'blob-worker' },
+  { name: 'other origin, CSP without workers', lib: cdnLib, mode: 'readme', csp: 'noworker', engine: 'main-thread' },
+  { name: 'other origin, worker: false', lib: cdnLib, mode: 'init', init: { worker: false }, engine: 'main-thread' },
+  { name: 'the engine cannot be loaded', lib: cdnLib, mode: 'init', init: { wasmUrl: `${cdnOrigin}/missing.wasm` }, fails: true },
+];
+
+async function startCases(name) {
+  const browser = await playwright[name].launch();
+  try {
+    for (const c of START_CASES) {
+      const page = await browser.newPage();
+      if (process.env.DEBUG) page.on('console', (m) => console.log(`  [${m.type()}] ${m.text()}`));
+      const q = new URLSearchParams({ lib: c.lib, mode: c.mode, csp: c.csp ?? '', init: JSON.stringify(c.init ?? {}) });
+      await page.goto(`${origin}/__start.html?${q}`);
+      const label = `${name}: ${c.name}`;
+      try {
+        await page.waitForFunction(() => window.result?.done && window.result.events.length > 0, null, { timeout: 20000 });
+      } catch {
+        const seen = await page.evaluate(() => JSON.stringify(window.result ?? null));
+        check(false, `${label} – neither ed-ready nor ed-error (${seen})`);
+        await page.close();
+        continue;
+      }
+      const r = await page.evaluate(() => window.result);
+      if (process.env.DEBUG) console.log(`  violations: ${r.violations.join(' | ') || 'none'}`);
+      if (c.fails) {
+        check(r.events.join() === 'error' && !!r.initError, `${label} → ed-error and a rejected initEditlicious() (${r.error?.message})`);
+      } else {
+        check(r.events.join() === 'ready' && r.init?.engine === c.engine, `${label} → ${c.engine} (got ${r.init?.engine ?? r.initError}, events ${r.events.join()})`);
+        await page.waitForFunction(() => document.getElementById('x').shadowRoot.querySelectorAll('.row').length > 0);
+        await page.locator('#x textarea').focus();
+        await page.keyboard.type('typed ');
+        await page.waitForTimeout(200);
+        const value = await page.evaluate(() => document.getElementById('x').getValue());
+        check(value === 'typed hello\nworld', `${label}: text shows and typing works (${JSON.stringify(value)})`);
+      }
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
+if (only !== 'demo') for (const name of ENGINES) await startCases(name);
+if (only === 'start') {
+  server.close();
+  cdn.close();
+  process.exit();
+}
+
+// ---------------------------------------------------------------- the demo page
 
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
@@ -40,12 +203,6 @@ const page = await ctx.newPage();
 const errors = [];
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 page.on('pageerror', (e) => errors.push(String(e)));
-const check = (ok, what) => {
-  if (!ok) {
-    console.error(`✗ ${what}`);
-    process.exitCode = 1;
-  } else console.log(`✓ ${what}`);
-};
 const shot = process.env.SHOT;
 
 try {
@@ -131,6 +288,8 @@ try {
   const taken = await page.evaluate(() => document.getElementById('c').getValue());
   check(/^SELECT \* FROM orders_00\d\d/.test(taken) && (await cOptions()).length === 0, `Enter takes the entry (${JSON.stringify(taken)})`);
   await page.check('#slow');
+  // the click put the focus on the checkbox
+  await textarea('c').focus();
   await page.keyboard.type(' WHERE cust');
   await page.waitForTimeout(300);
   const typedOn = await page.evaluate(() => document.getElementById('c').getValue());
@@ -241,4 +400,5 @@ try {
 } finally {
   await browser.close();
   server.close();
+  cdn.close();
 }

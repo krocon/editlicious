@@ -241,6 +241,43 @@ describe('ProviderCompletion (design 028)', () => {
     });
   });
 
+  it('keys still on their way when an entry is taken do not open the list again', async () => {
+    // found by the end-to-end test on a fast machine (prompt 034): nine keys typed, the list
+    // came up after the second, Enter took an entry – and the answers to the other seven keys
+    // opened the list again over the finished word
+    const { api, c, labels } = setup();
+    let taken: (() => Promise<void>) | null = null;
+    // the view runs what is enqueued after the keys already sent
+    c.bind({
+      docId: () => 7,
+      enqueue: (fn) => {
+        taken = fn as () => Promise<void>;
+        return Promise.resolve();
+      },
+    });
+    c.auto.set(true);
+    c.provider.set(() => TABLES);
+    api.caretAfter('FROM or');
+    c.after(type('r'));
+    await flush();
+    expect(labels()).toEqual(['order_items', 'orders', 'ORDER BY']);
+    c.accept();
+    // a key typed before Enter comes back from the engine only now
+    api.caretAfter('FROM ord');
+    c.after(type('d'));
+    await flush();
+    expect(c.list()).toBeNull();
+    await taken!();
+    await flush();
+    expect(c.list()).toBeNull();
+    expect(api.commands.at(-1)?.cmd).toMatchObject({ type: 'replaceRange', text: 'order_items' });
+    // typing on asks as usual
+    api.caretAfter('FROM order_items, cu');
+    c.after(type('u'));
+    await flush();
+    expect(labels()).toEqual(['customers']);
+  });
+
   it('mixes sources: provider first, then snippets and words – or only one of them', async () => {
     const { api, c, labels } = setup();
     let asked = 0;

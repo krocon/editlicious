@@ -8,6 +8,9 @@
 #     No tag, no release, no draft – safe to run any time to test the pipeline.
 #   - mode "draft" or pushing a tag `v*`: the same, plus a DRAFT GitHub release with generated
 #     release notes and checksums. Nothing is published: Marc publishes the draft by hand.
+#   - npm: every run builds the package `editlicious-editor` and shows what `npm publish` would
+#     send (`--dry-run`). It is published only by Run workflow with npm "publish" – never by a
+#     tag, never by default – and only with the secret NPM_TOKEN (docs/release.md).
 #
 # Signing is optional. Without the secrets below the packages are built unsigned
 # (macOS: Gatekeeper warning, Windows: SmartScreen warning) – see docs/release.md.
@@ -20,6 +23,11 @@ on:
         description: 'dry-run = build and check only; draft = also create a draft release'
         type: choice
         options: [dry-run, draft]
+        default: dry-run
+      npm:
+        description: 'npm package editlicious-editor: dry-run = show what would be published; publish = publish it (needs the secret NPM_TOKEN)'
+        type: choice
+        options: [dry-run, publish]
         default: dry-run
   push:
     tags: ['v*']
@@ -66,6 +74,9 @@ jobs:
           else
             echo "publish=false" >> "$GITHUB_OUTPUT"
           fi
+      # a hint in the summary, never an error: npm may be behind until Marc publishes
+      - name: npm package – as new as the app?
+        run: node scripts/npm-status.mjs
       - name: Script tests (version, notes, notices, licences, packages, site)
         run: node --test scripts/*.test.mjs
       - name: Release notes
@@ -299,6 +310,64 @@ jobs:
           path: packages
           if-no-files-found: error
           retention-days: 14
+
+  # The npm package of the web component (prompt 034). Built from this commit and checked in
+  # every run; `npm publish --dry-run` shows what would go out. Really published only when the
+  # workflow was started by hand with npm = "publish" and the secret NPM_TOKEN exists – with a
+  # provenance statement (id-token) that ties the package to this run.
+  npm:
+    name: npm package (${{ inputs.npm == 'publish' && 'publish' || 'dry run' }})
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # provenance of the published package
+    env:
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri/wasm
+      - name: wasm-bindgen in the version of the lock file
+        run: |
+          v=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' src-tauri/wasm/Cargo.lock)
+          echo "WASM_BINDGEN=$v" >> "$GITHUB_ENV"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN }}
+      - name: Engine → WebAssembly
+        run: bash scripts/site-demo.sh
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:element
+      - name: The package holds what it should
+        run: pnpm element:pack
+      - name: What would be published
+        working-directory: dist/element/editlicious-editor
+        run: npm publish --dry-run --access public
+      - name: Asked to publish, but there is no NPM_TOKEN
+        if: inputs.npm == 'publish' && env.NPM_TOKEN == ''
+        run: |
+          echo "::error::npm = publish needs the repository secret NPM_TOKEN (docs/release.md, “npm package”)"
+          exit 1
+      - name: Publish to npm
+        if: inputs.npm == 'publish' && env.NPM_TOKEN != ''
+        working-directory: dist/element/editlicious-editor
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          npm publish --provenance --access public
+          echo "published editlicious-editor ${{ needs.check.outputs.version }} to npm" >> "$GITHUB_STEP_SUMMARY"
 
   checksums:
     name: SHA256SUMS.txt

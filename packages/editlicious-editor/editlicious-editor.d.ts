@@ -13,6 +13,23 @@ export interface EditliciousInit {
   worker?: boolean;
 }
 
+/**
+ * Where the engine runs: in a worker started directly (the library is on the page's own
+ * origin), in a worker started from a blob (the library comes from another origin, e.g. a CDN),
+ * or on the main thread (no worker could be started, or `worker: false`).
+ */
+export type EngineMode = 'worker' | 'blob-worker' | 'main-thread';
+
+/** What {@link initEditlicious} resolves to. */
+export interface EditliciousEngine {
+  engine: EngineMode;
+}
+
+/** `detail` of `ed-error`: why the engine did not start. */
+export interface EdError {
+  message: string;
+}
+
 /** Detail of `ed-change`: what changed – never the text itself. */
 export interface EdChange {
   revision: number;
@@ -320,13 +337,18 @@ export interface EditliciousEditorElement extends HTMLElement {
 
 export interface EditliciousEditorEventMap extends HTMLElementEventMap {
   'ed-ready': CustomEvent<null>;
+  /** The engine did not start – this editor stays empty. */
+  'ed-error': CustomEvent<EdError>;
   'ed-change': CustomEvent<EdChange>;
   'ed-caret': CustomEvent<EdCaret>;
   'ed-marker-click': CustomEvent<MarkerInfo>;
 }
 
-/** Loads the engine once for the whole page (optional – the first editor does it too). */
-export function initEditlicious(options?: EditliciousInit): Promise<void>;
+/**
+ * Loads the engine once for the whole page (optional – the first editor does it too) and says
+ * where it runs. Rejects when the engine cannot be started; the editors then send `ed-error`.
+ */
+export function initEditlicious(options?: EditliciousInit): Promise<EditliciousEngine>;
 
 /** Defines `<editlicious-editor>` (done on import; a second call does nothing). */
 export function defineEditlicious(): Promise<void>;
