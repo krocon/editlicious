@@ -52,7 +52,7 @@
     "@angular/core": "^22.3.4",
     "@angular/elements": "^22.3.4",
     "@angular/platform-browser": "^22.3.4",
-    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/api": "~2.12.4",
     "rxjs": "~7.8.0",
     "tslib": "^2.9.1"
   },

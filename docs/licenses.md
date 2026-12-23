@@ -7,11 +7,11 @@
 
 ## Rust crates (Cargo.lock)
 
-498 packages.
+490 packages.
 
 | Licence | Count |
 |---|---|
-| MIT OR Apache-2.0 | 219 |
+| MIT OR Apache-2.0 | 211 |
 | MIT | 126 |
 | Apache-2.0 OR MIT | 49 |
 | Unicode-3.0 | 18 |
@@ -71,5 +71,5 @@
 
 ## npm – development tooling (not shipped)
 
-347 packages; not purely permissive: 5
+355 packages; not purely permissive: 6
 (build tools only, not part of the distributed app).
