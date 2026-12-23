@@ -26,6 +26,12 @@ export interface SessionFile {
   replaceHistory: string[];
 }
 
+/** The display name of a path and whether a file is there (Rust `FileName`, design 037). */
+export interface FileName {
+  name: string;
+  exists: boolean;
+}
+
 /**
  * A journal of unsaved changes another run left behind when it died (Rust `recovery.rs`,
  * design 036) – what the offer at the start shows. Never the text.

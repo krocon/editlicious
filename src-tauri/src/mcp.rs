@@ -56,6 +56,8 @@ pub struct UiState {
     pub active: Option<u64>,
     /// `(id, label)` of the app's actions.
     pub actions: Vec<(String, String)>,
+    /// `(path, name)` of tabs whose file is not loaded yet (design 037).
+    pub pending: Vec<(String, String)>,
 }
 
 pub type Playing = Arc<Mutex<HashMap<u64, Arc<Control>>>>;
@@ -299,12 +301,11 @@ impl Tools {
         let args = if args.is_null() { &json!({}) } else { args };
         match tool {
             "list_documents" => {
-                let active = self
-                    .ui_state
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .active;
-                let docs: Vec<Value> = self
+                let (active, pending) = {
+                    let ui = self.ui_state.lock().unwrap_or_else(|e| e.into_inner());
+                    (ui.active, ui.pending.clone())
+                };
+                let mut docs: Vec<Value> = self
                     .sessions
                     .ids()
                     .into_iter()
@@ -319,6 +320,17 @@ impl Tools {
                         }))
                     })
                     .collect();
+                // tabs of the last session that were not looked at yet (design 037): no id –
+                // `open_document(path)` loads them
+                let open: Vec<String> = docs
+                    .iter()
+                    .filter_map(|d| d["path"].as_str().map(str::to_owned))
+                    .collect();
+                for (path, name) in pending {
+                    if !open.contains(&path) {
+                        docs.push(json!({ "name": name, "path": path, "loaded": false }));
+                    }
+                }
                 Ok(json!({ "documents": docs }))
             }
             "open_document" => {
@@ -834,6 +846,7 @@ mod tests {
             ui_state: Arc::new(Mutex::new(UiState {
                 active: Some(id),
                 actions: vec![("edit.sortAsc".into(), "Sort lines".into())],
+                pending: Vec::new(),
             })),
             ui: ui.clone(),
             version: "test".into(),
@@ -942,6 +955,31 @@ mod tests {
                 .code,
             FsErrorCode::InvalidSearch
         );
+    }
+
+    #[test]
+    fn tabs_that_are_not_loaded_are_listed_and_opened_by_path() {
+        // design 037: the AI sees them without an id and loads one with open_document
+        let (t, ui) = tools("x");
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("later.txt");
+        std::fs::write(&f, "not loaded yet").unwrap();
+        let path = f.to_string_lossy().into_owned();
+        t.ui_state.lock().unwrap().pending = vec![(path.clone(), "later.txt".into())];
+        let list = t.call("list_documents", &json!({})).unwrap();
+        let docs = list["documents"].as_array().unwrap();
+        assert_eq!(docs.len(), 2);
+        assert_eq!(
+            docs[1],
+            json!({"name": "later.txt", "path": path, "loaded": false})
+        );
+        assert!(docs[0].get("loaded").is_none() && docs[0]["id"].is_u64());
+        let info = t.call("open_document", &json!({"path": path})).unwrap();
+        assert_eq!(info["name"], "later.txt");
+        assert!(ui.log().contains(&"opened:later.txt".to_owned()));
+        // the frontend has not said yet that the tab is loaded: listed once all the same
+        let list = t.call("list_documents", &json!({})).unwrap();
+        assert_eq!(list["documents"].as_array().unwrap().len(), 2);
     }
 
     #[test]

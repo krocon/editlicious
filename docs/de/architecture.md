@@ -84,6 +84,17 @@
 | `playwright` 1.66.1 (dev, Apache-2.0, festgelegt) | steuert die Web Component in Chromium, Firefox und WebKit (`scripts/embed-e2e.mjs`) – die Origin-Regeln eines Workers und eine CSP lassen sich in jsdom nicht prüfen. Die festgelegte Version ist der Schlüssel des Browser-Caches in der CI; die Browser sind ein eigener Download | 034 |
 | `@angular/elements` (MIT, gleiche Version wie Angular) | macht die Editor-Komponente zum Custom Element `<editlicious-editor>` (Attribute ↔ Inputs, Events); nur im Bundle `pnpm build:element`, nicht in der App | 025 |
 
+## Sitzung wiederherstellen, ohne alles zu laden (037)
+
+Die Tabs der letzten Sitzung sind sofort da; gelesen wird nur die aktive Datei, jede andere, wenn ihr Tab aktiviert
+wird (Klick, nächste/vorige Datei, ihre Nummer, dieselbe Datei noch einmal öffnen, die KI). Der `DocumentsStore` kennt
+zwei Arten von Tabs – `LoadedDoc` (eine Sitzung in der Engine, `info`) und `PendingDoc` (Pfad, Name, Cursorstand) – als
+Vereinigung, die der Compiler prüft; `activeId` nennt immer ein geladenes Dokument. Namen und „gibt es die Datei noch“
+kommen aus einem Aufruf (`file_names`, nur `stat`). Ein Tab, den man nie ansieht, kostet nichts und steht danach
+unverändert in `session.json`. Gemessen mit dem Debug-Build (`node scripts/app-e2e.mjs measure-session 300 1000`, drei
+Dateien, die letzte aktiv): 3 × 300 MB 12,7 s / 1 140 MB vorher → 4,9 s / 473 MB; 3 × 1 GB 78 s / 3 472 MB → 13,9 s /
+1 251 MB.
+
 ## Wiederherstellung nach einem Absturz (036)
 
 Ungespeicherte Änderungen werden alle zwei Sekunden und beim Fokusverlust des Fensters in einen Ordner der App

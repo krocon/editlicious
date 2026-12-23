@@ -45,6 +45,7 @@
 | `open_path_start(near)` / `resolve_open_path(input, near)` / `complete_open_path(input, near)` | “Open Path…”: start folder, validate typed path (`~`, quotes, `file://`, relative), directory entries for completion (`path_input.rs`) | 024 |
 | `read_clipboard_text()` / `write_clipboard_text(text)` | Clipboard for small inputs (find bar, “Open Path…”), because the native macOS menu intercepts ⌘C/⌘X/⌘V before the WebView; at most 1 MiB | 024 |
 | `load_session` / `save_session` | `session.json` | 004 |
+| `file_names(paths)` | Display name and existence of each path (only `stat`) – the tabs of a session without loading their files | 037 |
 | `set_title` / `take_over_close` / `quit_app`, event `close-requested` | Window, quit with confirmation | 004 |
 | `count_matches(id, query)` | Count search matches on a snapshot (cancellable) | 006 |
 | `list_languages` | Syntax highlighting languages | 008 |
@@ -83,6 +84,17 @@
 | `@angular/*`, `@tauri-apps/api`, `rxjs`, `tslib` | Frontend | 001 |
 | `playwright` 1.66.1 (dev, Apache-2.0, pinned) | Drives the web component in Chromium, Firefox and WebKit (`scripts/embed-e2e.mjs`) – a worker's origin rules and CSP cannot be tested in jsdom. The pinned version is the key of the browser cache in CI; browsers are downloaded separately | 034 |
 | `@angular/elements` (MIT, same version as Angular) | Exposes the editor component as custom element `<editlicious-editor>` (attributes ↔ inputs, events); only in the `pnpm build:element` bundle, not in the desktop app | 025 |
+
+## Restoring a session without loading everything (037)
+
+The tabs of the last session are there at once; only the active file is read, every other one when its tab is
+activated (click, next/previous file, its number, opening the same file again, the AI). `DocumentsStore` knows two
+kinds of tabs – `LoadedDoc` (a session in the engine, `info`) and `PendingDoc` (path, name, where the caret was) – as
+a union the compiler checks; `activeId` always names a loaded one. Names and "is the file still there" come from one
+call (`file_names`, only `stat`). A tab that is never looked at costs nothing and goes back into `session.json` as
+it came out. Measured with the debug build (`node scripts/app-e2e.mjs measure-session 300 1000`, three files, the
+last one active): 3 × 300 MB 12.7 s / 1,140 MB before → 4.9 s / 473 MB; 3 × 1 GB 78 s / 3,472 MB → 13.9 s /
+1,251 MB.
 
 ## Recovery after a crash (036)
 

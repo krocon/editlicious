@@ -34,7 +34,8 @@ zmieni w jednym wywołaniu, jest jednym krokiem cofania.
 
 ## Narzędzia
 
-Wiersze i kolumny liczone są od 1; bez parametru `id` narzędzie działa na aktywnym dokumencie.
+Wiersze i kolumny liczone są od 1; bez parametru `id` narzędzie działa na aktywnym dokumencie. Pliki z ostatniej sesji, których karta nie była jeszcze oglądana, nie są wczytane: `list_documents` podaje je z
+`"loaded": false` i bez `id` – `open_document(path)` wczytuje taki plik.
 
 | Narzędzie | |
 |---|---|

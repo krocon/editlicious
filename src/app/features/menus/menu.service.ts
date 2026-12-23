@@ -3,7 +3,7 @@ import { ActionService } from '../../core/actions/action.service';
 import { TextFieldEdit } from '../../core/actions/text-field';
 import { MenuApi } from '../../core/menu/menu-api';
 import { DialogService } from '../../shared/dialog/dialog.service';
-import { baseName, DocumentsStore } from '../documents/documents.store';
+import { baseName, docName, DocumentsStore } from '../documents/documents.store';
 import { buildMenuModel, menuChord, resolveMenu, ResolvedMenu, toSpec } from './menu-model';
 
 /** Pause before the native menu is rebuilt after a change. */
@@ -32,7 +32,7 @@ export class MenuService {
     const os = this.actions.os;
     const model = buildMenuModel(os, {
       recent: this.docs.recent().map(baseName),
-      open: this.docs.docs().map((d) => d.info.name),
+      open: this.docs.docs().map(docName),
     });
     return resolveMenu(
       model,

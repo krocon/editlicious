@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { call } from '../backend/call';
 import {
+  FileName,
   PathCompletion,
   RecoveredDoc,
   RecoveryItem,
@@ -24,6 +25,11 @@ export abstract class WorkspaceApi {
   abstract resolveOpenPath(input: string, near?: string | null): Promise<string>;
   /** Folder entries matching the typed text. */
   abstract completeOpenPath(input: string, near?: string | null): Promise<PathCompletion>;
+  /**
+   * The name to show for each path and whether its file is there – one cheap call for all the
+   * files of a session (paths are opaque to the frontend, design 037).
+   */
+  abstract fileNames(paths: string[]): Promise<FileName[]>;
   abstract loadSession(): Promise<SessionFile>;
   abstract saveSession(session: SessionFile): Promise<void>;
   abstract setTitle(title: string): Promise<void>;
@@ -73,6 +79,10 @@ export class TauriWorkspaceApi extends WorkspaceApi {
 
   completeOpenPath(input: string, near?: string | null): Promise<PathCompletion> {
     return call<PathCompletion>('complete_open_path', { input, near: near ?? null });
+  }
+
+  fileNames(paths: string[]): Promise<FileName[]> {
+    return call<FileName[]>('file_names', { paths });
   }
 
   loadSession(): Promise<SessionFile> {

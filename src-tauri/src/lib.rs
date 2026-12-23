@@ -133,6 +133,8 @@ pub fn run() {
             commands::mcp_disconnect,
             commands::export_video,
             commands::cancel_export,
+            commands::file_names,
+            commands::mcp_set_pending,
             commands::recovery_configure,
             commands::recovery_flush,
             commands::recovery_list,

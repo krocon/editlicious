@@ -6,7 +6,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { DocumentsStore } from './documents.store';
+import { docDirty, docName, docPath, DocumentsStore } from './documents.store';
 import { DOC_TEXTS } from './documents-texts';
 
 /**
@@ -26,7 +26,7 @@ import { DOC_TEXTS } from './documents-texts';
           [class.dragover]="dragOver() === i"
           [attr.aria-selected]="d.id === store.activeId()"
           [attr.tabindex]="d.id === store.activeId() ? 0 : -1"
-          [attr.title]="d.info.path ?? d.info.name"
+          [attr.title]="path(d) ?? name(d)"
           [attr.data-id]="d.id"
           draggable="true"
           (keydown)="onKeydown($event)"
@@ -37,13 +37,13 @@ import { DOC_TEXTS } from './documents-texts';
           (dragleave)="dragOver.set(null)"
           (drop)="onDrop($event, i)"
         >
-          <span class="name">{{ d.info.name }}</span>
+          <span class="name">{{ name(d) }}</span>
           <button
             type="button"
             class="close"
-            [class.dirty]="d.info.dirty"
+            [class.dirty]="dirty(d)"
             tabindex="-1"
-            [attr.aria-label]="t.close + ' ' + d.info.name"
+            [attr.aria-label]="t.close + ' ' + name(d)"
             (mousedown)="$event.stopPropagation()"
             (click)="closeTab.emit(d.id)"
           ></button>
@@ -58,6 +58,10 @@ export class TabBar {
   protected readonly store = inject(DocumentsStore);
   protected readonly t = DOC_TEXTS;
   protected readonly dragOver = signal<number | null>(null);
+  // a tab may stand for a file that is not loaded yet (design 037): it looks the same
+  protected readonly name = docName;
+  protected readonly path = docPath;
+  protected readonly dirty = docDirty;
   /** Close asks about unsaved changes – the app shell decides. */
   readonly closeTab = output<number>();
   /** After a tab was chosen the editor gets the focus back. */

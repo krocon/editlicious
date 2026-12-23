@@ -111,6 +111,8 @@ export class FakeEditorApi extends EditorApi {
 
   /** Paths that do not look like text: refused unless `how` says to open them. */
   binary = new Set<string>();
+  /** Paths that cannot be opened: the error `open` answers with. */
+  openErrors = new Map<string, unknown>();
   /** Paths with NUL bytes in their text. */
   withNul = new Set<string>();
   /** How each path was opened (every try, also refused ones). */
@@ -118,6 +120,8 @@ export class FakeEditorApi extends EditorApi {
 
   open(path: string, onProgress?: (e: LoadEvent) => void, how: OpenHow = {}): Loading {
     this.openedHow.push({ path, how });
+    const failure = this.openErrors.get(path);
+    if (failure) return { loadId: 0, done: Promise.reject(failure) };
     if (this.binary.has(path) && !how.encoding && !how.asText) {
       const e = { code: 'binary_file', message: 'does not look like text', path };
       return { loadId: 0, done: Promise.reject(e) };

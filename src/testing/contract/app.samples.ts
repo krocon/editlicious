@@ -5,7 +5,7 @@ import type { AppInfo } from '../../app/core/about/about.models';
 import type { McpEvent, McpInfo } from '../../app/core/mcp/mcp-api';
 import type { ExportEvent, PlaybackCheck, PlaybackEvent, RecordingInfo } from '../../app/core/recording/recording.models';
 import type { LoadedSettings } from '../../app/core/settings/settings.models';
-import type { PathCompletion, RecoveredDoc, RecoveryItem, RecoveryStatus, SessionFile } from '../../app/core/workspace/workspace.models';
+import type { FileName, PathCompletion, RecoveredDoc, RecoveryItem, RecoveryStatus, SessionFile } from '../../app/core/workspace/workspace.models';
 
 export const SETTINGS = {
   "value": {
@@ -384,6 +384,17 @@ export const MCP_EVENTS = [
     "kind": "status"
   }
 ] satisfies McpEvent[];
+
+export const FILE_NAMES = [
+  {
+    "exists": true,
+    "name": "notes.txt"
+  },
+  {
+    "exists": false,
+    "name": "gone.txt"
+  }
+] satisfies FileName[];
 
 export const RECOVERY_ITEMS = [
   {

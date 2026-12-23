@@ -15,9 +15,8 @@ import { FindStore } from '../find/find.store';
 import { SettingsStore } from '../settings/settings.store';
 import { DOC_TEXTS as T } from './documents-texts';
 
-export interface OpenDoc {
-  id: number;
-  info: DocInfo;
+/** What every tab keeps for the session, loaded or not. */
+interface Place {
   line: number;
   ch: number;
   top: number;
@@ -26,6 +25,36 @@ export interface OpenDoc {
   /** What the user decided when opening it – kept in the session (design 032 E7). */
   how?: OpenHow;
 }
+
+/** A document with a session in the engine. */
+export interface LoadedDoc extends Place {
+  loaded: true;
+  id: number;
+  info: DocInfo;
+}
+
+/**
+ * A file of the last session whose tab is there, but whose text is not loaded (design 037):
+ * no session in the engine and so no `info`. It is loaded when its tab is activated. `id` is
+ * negative – the id of the tab, never one of the engine.
+ */
+export interface PendingDoc extends Place {
+  loaded: false;
+  id: number;
+  path: string;
+  /** From the backend (paths are opaque here). */
+  name: string;
+}
+
+/**
+ * A tab. `loaded` must be asked before `info` is used – the compiler insists, so a tab that
+ * is not loaded cannot be overlooked.
+ */
+export type OpenDoc = LoadedDoc | PendingDoc;
+
+export const docName = (d: OpenDoc): string => (d.loaded ? d.info.name : d.name);
+export const docPath = (d: OpenDoc): string | null => (d.loaded ? d.info.path : d.path);
+export const docDirty = (d: OpenDoc): boolean => d.loaded && d.info.dirty;
 
 /** Files shown in the "recent" list (and kept in the session file). */
 const MAX_RECENT = 30;
@@ -55,7 +84,11 @@ export class DocumentsStore {
   /** Last status message (live region). */
   readonly message = signal('');
 
-  readonly active = computed(() => this.docs().find((d) => d.id === this.activeId()) ?? null);
+  /** The document on screen – always a loaded one (a tab is loaded before it becomes active). */
+  readonly active = computed<LoadedDoc | null>(() => {
+    const d = this.docs().find((x) => x.id === this.activeId());
+    return d?.loaded ? d : null;
+  });
   readonly tabsVisible = computed(() => {
     const m = this.tabsMode();
     return m === 'show' || (m === 'auto' && this.docs().length > 1);
@@ -64,6 +97,12 @@ export class DocumentsStore {
   private started = false;
   private persistTimer: ReturnType<typeof setTimeout> | null = null;
   private quitting = false;
+  /** Ids of tabs that are not loaded count down from here (design 037). */
+  private nextPending = -1;
+  /** Tabs being loaded right now – a second click does not load twice. */
+  private readonly loadingTabs = new Map<number, Promise<LoadedDoc | null>>();
+  /** The tab the user asked for last while it was still loading. */
+  private wanted: number | null = null;
 
   constructor() {
     // window title: "• name – editlicious"
@@ -108,21 +147,123 @@ export class DocumentsStore {
     if (paths.length > 0) {
       await this.openPaths(paths);
     } else if (session && session.files.length > 0 && this.settings.settings().restoreSession) {
-      for (const f of session.files) {
+      await this.restoreSession(session);
+    }
+    if (this.docs().length === 0) await this.newDoc();
+    this.started = true;
+    void this.ws.takeOverClose().catch(() => undefined);
+  }
+
+  /**
+   * The tabs of the last session (design 037): all of them at once, the text of the active
+   * one only – every other file is loaded when its tab is activated. The start does not depend
+   * on how many files the session has, or how large they are.
+   */
+  private async restoreSession(session: SessionFile): Promise<void> {
+    // names come from the backend (paths are opaque here); the same call says which files
+    // are gone – they get no tab, as before
+    const paths = session.files.map((f) => f.path);
+    const names = await this.ws.fileNames(paths).catch(() => null);
+    const gone: string[] = [];
+    let wanted: number | null = null;
+    session.files.forEach((f, i) => {
+      // brought back by the recovery already (design 036): that tab is the file
+      let tab = this.docs().find((d) => docPath(d) === f.path)?.id;
+      const name = names?.[i]?.name ?? baseName(f.path);
+      if (tab === undefined && names && !names[i]?.exists) {
+        gone.push(name);
+        return;
+      }
+      if (tab === undefined) {
         // opened the way the user decided last time, without asking again (design 032 E7)
         const how: OpenHow = {
           ...(f.encoding ? { encoding: f.encoding } : {}),
           ...(f.asText ? { asText: true } : {}),
         };
-        const doc = await this.load(f.path, false, how, false);
-        if (doc) await this.restore(doc.id, f.line, f.ch, f.top, f.markers);
+        const doc: PendingDoc = {
+          loaded: false,
+          id: this.nextPending--,
+          path: f.path,
+          name,
+          line: f.line,
+          ch: f.ch,
+          top: f.top,
+          ...(f.markers ? { markers: f.markers } : {}),
+          ...(how.encoding || how.asText ? { how } : {}),
+        };
+        this.docs.update((docs) => [...docs, doc]);
+        tab = doc.id;
       }
-      const active = this.docs()[session.active] ?? this.docs()[0];
-      if (active) this.activeId.set(active.id);
+      if (i === session.active) wanted = tab;
+    });
+    if (gone.length) this.message.set(T.sessionGone(gone.join(', ')));
+    // a recovered document is on screen already; else the session's active file is loaded now
+    if (this.activeId() === null) await this.activateFirst(wanted);
+  }
+
+  /** Makes `preferred` the active tab – or the first tab that can be loaded. */
+  private async activateFirst(preferred: number | null): Promise<void> {
+    const ids = this.docs().map((d) => d.id);
+    for (const id of preferred === null
+      ? ids
+      : [preferred, ...ids.filter((x) => x !== preferred)]) {
+      const d = this.docs().find((x) => x.id === id);
+      if (!d) continue;
+      if (d.loaded) {
+        this.activeId.set(d.id);
+        return;
+      }
+      if (await this.loadPending(d, true)) return;
     }
-    if (this.docs().length === 0) await this.newDoc();
-    this.started = true;
-    void this.ws.takeOverClose().catch(() => undefined);
+  }
+
+  /**
+   * Loads the text of a tab that has none yet and puts the document in its place. `activate`:
+   * show it when it is there – unless the user went on to another tab meanwhile (the load
+   * goes on, the tab is ready when they come back).
+   */
+  private loadPending(p: PendingDoc, activate: boolean): Promise<LoadedDoc | null> {
+    let running = this.loadingTabs.get(p.id);
+    if (!running) {
+      running = this.fill(p).finally(() => this.loadingTabs.delete(p.id));
+      this.loadingTabs.set(p.id, running);
+    }
+    if (activate) this.wanted = p.id;
+    return running.then((doc) => {
+      if (this.wanted === p.id) {
+        this.wanted = null;
+        if (doc) this.activeId.set(doc.id);
+      }
+      return doc;
+    });
+  }
+
+  private async fill(p: PendingDoc): Promise<LoadedDoc | null> {
+    const info = await this.open(p.path, p.name, p.how ?? {}, true);
+    const still = this.docs().some((d) => d.id === p.id);
+    if (!info) {
+      // gone or unreadable: the message is out, the tab goes – as it did at the start before
+      if (still) this.docs.update((docs) => docs.filter((d) => d.id !== p.id));
+      return null;
+    }
+    if (!still) {
+      // the tab was closed while its file was read
+      await this.api.close(info.info.id).catch(() => undefined);
+      return null;
+    }
+    const doc: LoadedDoc = {
+      loaded: true,
+      id: info.info.id,
+      info: info.info,
+      line: p.line,
+      ch: p.ch,
+      top: p.top,
+      ...(p.markers ? { markers: p.markers } : {}),
+      ...(info.how.encoding || info.how.asText ? { how: info.how } : {}),
+    };
+    this.docs.update((docs) => docs.map((d) => (d.id === p.id ? doc : d)));
+    await this.restore(doc.id, p.line, p.ch, p.top, p.markers);
+    return this.docs().find((d): d is LoadedDoc => d.loaded && d.id === doc.id) ?? doc;
   }
 
   // ---------------------------------------------------------------- recovery (design 036)
@@ -180,7 +321,7 @@ export class DocumentsStore {
   }
 
   private onRecoveryStatus(s: RecoveryStatus): void {
-    const name = this.docs().find((d) => d.id === s.id)?.info.name ?? T.untitled;
+    const name = this.loadedDoc(s.id)?.info.name ?? T.untitled;
     this.message.set(s.kind === 'failed' ? T.backupFailed(name) : T.backupResumed(name));
   }
 
@@ -216,7 +357,8 @@ export class DocumentsStore {
   async persist(): Promise<void> {
     if (this.persistTimer) clearTimeout(this.persistTimer);
     this.persistTimer = null;
-    const docs = this.docs().filter((d) => d.info.path);
+    // a tab that was never loaded goes back into the session as it came out of it
+    const docs = this.docs().filter((d) => docPath(d));
     const active = Math.max(
       0,
       docs.findIndex((d) => d.id === this.activeId()),
@@ -225,7 +367,7 @@ export class DocumentsStore {
       await this.ws.saveSession({
         version: 1,
         files: docs.map((d) => ({
-          path: d.info.path!,
+          path: docPath(d)!,
           line: d.line,
           ch: d.ch,
           top: d.top,
@@ -250,7 +392,7 @@ export class DocumentsStore {
   onFrame(f: Frame): void {
     this.docs.update((docs) =>
       docs.map((d) =>
-        d.id === f.info.id
+        d.loaded && d.id === f.info.id
           ? {
               ...d,
               info: f.info,
@@ -265,7 +407,14 @@ export class DocumentsStore {
   }
 
   private updateInfo(info: DocInfo): void {
-    this.docs.update((docs) => docs.map((d) => (d.id === info.id ? { ...d, info } : d)));
+    this.docs.update((docs) =>
+      docs.map((d) => (d.loaded && d.id === info.id ? { ...d, info } : d)),
+    );
+  }
+
+  /** The loaded document with this id (ids of tabs that are not loaded never match). */
+  private loadedDoc(id: number | null): LoadedDoc | undefined {
+    return this.docs().find((d): d is LoadedDoc => d.loaded && d.id === id);
   }
 
   // ---------------------------------------------------------------- open & new
@@ -290,33 +439,53 @@ export class DocumentsStore {
   }
 
   async openPaths(paths: string[]): Promise<void> {
-    let last: OpenDoc | null = null;
+    let last: LoadedDoc | null = null;
     for (const p of paths) last = (await this.load(p, true)) ?? last;
-    if (last) this.activeId.set(last.id);
+    if (last) {
+      this.wanted = null;
+      this.activeId.set(last.id);
+    }
     // an untouched empty document gives way to the opened file
     const blank = this.docs().find(
-      (d) => d.id !== last?.id && !d.info.path && !d.info.dirty && d.info.charCount === 0,
+      (d) =>
+        d.loaded && d.id !== last?.id && !d.info.path && !d.info.dirty && d.info.charCount === 0,
     );
     if (last && blank && this.docs().length > 1) await this.dropDoc(blank.id);
   }
 
   /**
-   * Opens `path` (or shows it if it is open). `how` = what the user decided about it; a file
-   * that does not look like text is asked about when `ask` allows it (design 032 E4).
+   * Opens `path` (or shows it if it is open – also when its tab is there but not loaded yet:
+   * the same tab, never a second one). `how` = what the user decided about it.
    */
   private async load(
     path: string,
     activate: boolean,
     how: OpenHow = {},
-    ask = true,
-  ): Promise<OpenDoc | null> {
-    const existing = this.docs().find((d) => d.info.path === path);
+  ): Promise<LoadedDoc | null> {
+    const existing = this.docs().find((d) => docPath(d) === path);
     if (existing) {
       this.remember(path);
+      if (!existing.loaded) return this.loadPending(existing, activate);
       if (activate) this.activeId.set(existing.id);
       return existing;
     }
-    const name = baseName(path);
+    const opened = await this.open(path, baseName(path), how, true);
+    if (!opened) return null;
+    this.remember(path);
+    return this.add(opened.info, activate, opened.how);
+  }
+
+  /**
+   * Reads a file into a new session of the engine, with progress. A file that does not look
+   * like text is asked about when `ask` allows it (design 032 E4). `null`: not opened – the
+   * status line says why, unless the user said no.
+   */
+  private async open(
+    path: string,
+    name: string,
+    how: OpenHow,
+    ask: boolean,
+  ): Promise<{ info: DocInfo; how: OpenHow } | null> {
     this.loading.set({ name, progress: 0 });
     let failure: FsError;
     try {
@@ -328,9 +497,7 @@ export class DocumentsStore {
         },
         how,
       );
-      const info = await l.done;
-      this.remember(path);
-      return this.add(info, activate, how);
+      return { info: await l.done, how };
     } catch (e) {
       failure = toFsError(e);
     } finally {
@@ -338,7 +505,7 @@ export class DocumentsStore {
     }
     if (failure.code === 'binary_file' && ask && !how.encoding && !how.asText) {
       const decided = await this.askHow(name);
-      return decided ? this.load(path, activate, decided, false) : null;
+      return decided ? this.open(path, name, decided, false) : null;
     }
     this.message.set(T.openFailed(name, describeFsError(failure)));
     return null;
@@ -372,8 +539,8 @@ export class DocumentsStore {
     this.docs.update((docs) => docs.map((d) => (d.id === id ? { ...d, how } : d)));
   }
 
-  private add(info: DocInfo, activate = true, how: OpenHow = {}): OpenDoc {
-    const doc: OpenDoc = { id: info.id, info, line: 0, ch: 0, top: 0 };
+  private add(info: DocInfo, activate = true, how: OpenHow = {}): LoadedDoc {
+    const doc: LoadedDoc = { loaded: true, id: info.id, info, line: 0, ch: 0, top: 0 };
     if (how.encoding || how.asText) doc.how = how;
     // next to the active tab when it becomes the active one; in the background (session
     // restore, opened by an AI) at the end – the session keeps its order
@@ -383,7 +550,10 @@ export class DocumentsStore {
       next.splice(i < 0 ? next.length : i + 1, 0, doc);
       return next;
     });
-    if (activate || this.activeId() === null) this.activeId.set(info.id);
+    if (activate || this.activeId() === null) {
+      this.wanted = null;
+      this.activeId.set(info.id);
+    }
     return doc;
   }
 
@@ -395,14 +565,14 @@ export class DocumentsStore {
 
   /** `true` = saved. New documents go through "Save as". */
   async save(id = this.activeId()): Promise<boolean> {
-    const d = this.docs().find((x) => x.id === id);
+    const d = this.loadedDoc(id);
     if (!d) return false;
     if (!d.info.path) return this.saveAs(d.id);
     return this.write(d, {});
   }
 
   async saveAs(id = this.activeId(), encoding?: string): Promise<boolean> {
-    const d = this.docs().find((x) => x.id === id);
+    const d = this.loadedDoc(id);
     if (!d) return false;
     let path: string | null;
     try {
@@ -422,14 +592,15 @@ export class DocumentsStore {
   }
 
   async saveAll(): Promise<boolean> {
+    // a tab that is not loaded has nothing to save
     for (const d of this.docs()) {
-      if (d.info.dirty && !(await this.save(d.id))) return false;
+      if (docDirty(d) && !(await this.save(d.id))) return false;
     }
     return true;
   }
 
   private async write(
-    d: OpenDoc,
+    d: LoadedDoc,
     req: { path?: string; encoding?: string; force?: boolean },
   ): Promise<boolean> {
     // characters that could not be read become “�” on saving (design 013 review #1); bytes
@@ -472,7 +643,7 @@ export class DocumentsStore {
 
   /** The file changed on disk since we read it: overwrite only when the user says so. */
   private async offerOverwrite(
-    d: OpenDoc,
+    d: LoadedDoc,
     req: { path?: string; encoding?: string },
   ): Promise<boolean> {
     const answer = await this.ask.ask({
@@ -487,7 +658,7 @@ export class DocumentsStore {
     return answer === 'overwrite' ? this.write(d, { ...req, force: true }) : false;
   }
 
-  private async offerUtf8(d: OpenDoc, req: { path?: string }, err: FsError): Promise<boolean> {
+  private async offerUtf8(d: LoadedDoc, req: { path?: string }, err: FsError): Promise<boolean> {
     const [line, ch] = err.message.split(':').map((n) => Number(n) + 1);
     const answer = await this.ask.ask({
       title: T.unmappableTitle,
@@ -506,7 +677,7 @@ export class DocumentsStore {
    * (convert). A new file is saved with it.
    */
   async changeEncoding(id: number, encoding: string): Promise<void> {
-    const d = this.docs().find((x) => x.id === id);
+    const d = this.loadedDoc(id);
     if (!d || encoding === d.info.encoding) return;
     if (!d.info.path) {
       await this.saveAs(id, encoding);
@@ -542,7 +713,10 @@ export class DocumentsStore {
 
   // ---------------------------------------------------------------- close & quit
 
-  /** Asks about unsaved changes; `true` = closed. The last file gives way to an empty one. */
+  /**
+   * Asks about unsaved changes; `true` = closed. The last file gives way to an empty one. A tab
+   * that is not loaded is closed without loading it.
+   */
   async close(id = this.activeId()): Promise<boolean> {
     const d = this.docs().find((x) => x.id === id);
     if (!d) return false;
@@ -555,7 +729,8 @@ export class DocumentsStore {
   async closeAll(): Promise<boolean> {
     for (const d of [...this.docs()]) {
       if (!(await this.okToDrop(d))) return false;
-      await this.dropDoc(d.id);
+      // no neighbour is loaded just to be closed next
+      await this.dropDoc(d.id, false);
     }
     if (!this.quitting) await this.newDoc();
     return true;
@@ -577,6 +752,8 @@ export class DocumentsStore {
   }
 
   private async okToDrop(d: OpenDoc): Promise<boolean> {
+    // never loaded: nothing was changed, nothing to ask
+    if (!d.loaded) return true;
     // the last frame may be older than a running command (replace all in a big file): ask the
     // engine – it answers after that command (design 013 review #4)
     const fresh = await this.api.info(d.id).catch(() => d.info);
@@ -596,39 +773,73 @@ export class DocumentsStore {
     return answer === 'discard';
   }
 
-  private async dropDoc(id: number): Promise<void> {
+  /** Removes a tab; `next`: when it was the active one, the tab beside it becomes active. */
+  private async dropDoc(id: number, next = true): Promise<void> {
     const docs = this.docs();
     const i = docs.findIndex((d) => d.id === id);
     if (i < 0) return;
+    const gone = docs[i];
     const rest = docs.filter((d) => d.id !== id);
     this.docs.set(rest);
+    if (this.wanted === id) this.wanted = null;
+    // a tab without a session has nothing to close in the engine; one that is being loaded
+    // closes its session itself when the load is done (`fill`)
+    if (gone.loaded) await this.api.close(id).catch(() => undefined);
     if (this.activeId() === id) {
-      this.activeId.set(rest[Math.min(i, rest.length - 1)]?.id ?? null);
+      this.activeId.set(null);
+      if (next) await this.activateFirst(rest[Math.min(i, rest.length - 1)]?.id ?? null);
     }
-    await this.api.close(id).catch(() => undefined);
   }
 
   // ---------------------------------------------------------------- tabs
 
+  /** Shows a tab; one that is not loaded yet is loaded first (design 037). */
   activate(id: number): void {
-    if (this.docs().some((d) => d.id === id)) this.activeId.set(id);
+    const d = this.docs().find((x) => x.id === id);
+    if (!d) return;
+    if (d.loaded) {
+      this.wanted = null;
+      this.activeId.set(id);
+    } else {
+      void this.loadPending(d, true);
+    }
   }
 
   /** A document the engine opened on its own (an AI over MCP, design 016 E8): a new tab. */
   adopt(info: DocInfo, activate: boolean): void {
-    if (this.docs().some((d) => d.id === info.id)) {
-      if (activate) this.activeId.set(info.id);
+    if (this.loadedDoc(info.id)) {
+      if (activate) this.activate(info.id);
       return;
     }
     if (info.path) this.remember(info.path);
+    // the file of a tab that was not loaded yet: that tab becomes the document
+    const tab = this.docs().find((d) => !d.loaded && d.path === info.path);
+    if (tab) {
+      const doc: LoadedDoc = {
+        loaded: true,
+        id: info.id,
+        info,
+        line: tab.line,
+        ch: tab.ch,
+        top: tab.top,
+        ...(tab.markers ? { markers: tab.markers } : {}),
+        ...(tab.how ? { how: tab.how } : {}),
+      };
+      this.docs.update((docs) => docs.map((d) => (d.id === tab.id ? doc : d)));
+      if (this.wanted === tab.id) this.wanted = null;
+      if (activate || this.activeId() === null) this.activeId.set(info.id);
+      return;
+    }
     this.add(info, activate);
   }
 
   next(step = 1): void {
     const docs = this.docs();
     if (docs.length < 2) return;
-    const i = docs.findIndex((d) => d.id === this.activeId());
-    this.activeId.set(docs[(i + step + docs.length) % docs.length].id);
+    // from the tab asked for last, also while it is still loading: stepping on goes on
+    const from = this.wanted ?? this.activeId();
+    const i = docs.findIndex((d) => d.id === from);
+    this.activate(docs[(i + step + docs.length) % docs.length].id);
   }
 
   /** Moves a tab to another place (drag & drop, keyboard). */
@@ -653,7 +864,8 @@ export class DocumentsStore {
     this.checking = true;
     try {
       for (const d of this.docs()) {
-        if (!d.info.path) continue;
+        // a tab that is not loaded is read fresh when it is activated
+        if (!d.loaded || !d.info.path) continue;
         const s = await this.api.diskState(d.id).catch(() => null);
         if (!s) continue;
         if (s.missing) {

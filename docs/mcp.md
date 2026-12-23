@@ -33,7 +33,9 @@ call is one undo step.
 
 ## Tools
 
-Lines and columns start at 1; without `id` a tool works on the active document.
+Lines and columns start at 1; without `id` a tool works on the active document. Files of the last session whose tab
+was not looked at yet are not loaded: `list_documents` names them with `"loaded": false` and without an `id` –
+`open_document(path)` loads one.
 
 | Tool | |
 |---|---|

@@ -156,6 +156,76 @@ export async function startApp(home, { args = [], settings = {}, env = {} } = {}
   };
 }
 
+/** Writes a log file of `mb` megabytes (lines of 80 bytes). */
+export function writeBigFile(path, mb) {
+  return new Promise((done) => {
+    const out = createWriteStream(path);
+    const line = '2026-12-23 10:00:00 INFO a line of a large log file, eighty bytes long ......\n';
+    const block = line.repeat(13107);
+    let left = mb;
+    const more = () => {
+      while (left-- > 0) if (!out.write(block)) return out.once('drain', more);
+      out.end(done);
+    };
+    more();
+  });
+}
+
+/** Resident memory of a process in MB (0 where `ps` is not there). */
+export function rssMb(pid) {
+  try {
+    return Math.round(Number(execFileSync('ps', ['-o', 'rss=', '-p', String(pid)], { encoding: 'utf8' })) / 1024);
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Starts the app on a session of three files of `mb` megabytes (the last one active) and
+ * says how long it takes until the active file is there, and what the process holds then
+ * (design 037: measured before and after).
+ */
+export async function measureSessionStart(mb) {
+  const home = makeHome();
+  try {
+    const paths = [];
+    for (const name of ['a.log', 'b.log', 'c.log']) {
+      paths.push(join(home.files, name));
+      await writeBigFile(paths.at(-1), mb);
+    }
+    const session = {
+      version: 1,
+      files: paths.map((path) => ({ path, line: 0, ch: 0, top: 0 })),
+      active: 2,
+      recent: [],
+      tabs: 'auto',
+      findHistory: [],
+      replaceHistory: [],
+    };
+    writeFileSync(join(home.configDir, 'session.json'), JSON.stringify(session));
+    const t0 = Date.now();
+    const app = await startApp(home);
+    let docs = [];
+    await app.until(
+      async () => {
+        docs = (await app.call('list_documents')).documents;
+        return docs.some((d) => d.active && d.path === paths[2] && d.lines > 1);
+      },
+      'the active file of the session',
+      180000,
+    );
+    const active = Date.now() - t0;
+    await sleep(1500);
+    docs = (await app.call('list_documents')).documents;
+    const loaded = docs.filter((d) => d.loaded !== false && d.lines > 1).length;
+    const result = { mb, activeMs: active, loaded, rssMb: rssMb(app.pid) };
+    await app.stop();
+    return result;
+  } finally {
+    home.remove();
+  }
+}
+
 const utf16 = (text, le) => {
   const b = Buffer.from(text, 'utf16le');
   return le ? b : b.swap16();
@@ -276,16 +346,7 @@ const scenarios = {
       writeFileSync(small, 'one\ntwo\n');
       const big = join(home.files, 'big.log');
       const mb = Number(process.env.E2E_BIG_MB ?? 300);
-      await new Promise((done) => {
-        const out = createWriteStream(big);
-        const block = '2026-12-23 10:00:00 INFO a line of a large log file, eighty bytes long ......\n'.repeat(13107);
-        let left = mb;
-        const more = () => {
-          while (left-- > 0) if (!out.write(block)) return out.once('drain', more);
-          out.end(done);
-        };
-        more();
-      });
+      await writeBigFile(big, mb);
       const bigSize = statSync(big).size;
 
       // ---- run 1: edit, wait for the journals, die
@@ -355,9 +416,87 @@ const scenarios = {
       home.remove();
     }
   },
+
+  /**
+   * Prompt 037: the tabs of the last session are there at once, only the active file is read;
+   * the others when their tab is activated. A tab that is never looked at costs nothing and is
+   * in session.json afterwards as it was.
+   */
+  async '037'() {
+    const home = makeHome();
+    try {
+      const names = ['a.txt', 'b.txt', 'c.txt', 'd.txt'];
+      const paths = names.map((n) => join(home.files, n));
+      paths.forEach((p, i) => writeFileSync(p, `file ${names[i]}\n${'line\n'.repeat(50)}`));
+      const before = {
+        version: 1,
+        files: [
+          { path: paths[0], line: 10, ch: 2, top: 5, markers: ['line'] },
+          { path: paths[1], line: 3, ch: 1, top: 0 },
+          { path: paths[2], line: 20, ch: 0, top: 12 },
+          { path: paths[3], line: 7, ch: 3, top: 2, encoding: 'windows-1252' },
+        ],
+        active: 1,
+        recent: [],
+        tabs: 'auto',
+        findHistory: [],
+        replaceHistory: [],
+      };
+      const sessionFile = join(home.configDir, 'session.json');
+      writeFileSync(sessionFile, JSON.stringify(before));
+      const app = await startApp(home);
+      const list = async () => (await app.call('list_documents')).documents;
+      // the active file is loaded, the other three are tabs the AI sees as "not loaded"
+      let docs = [];
+      await app.until(async () => {
+        docs = await list();
+        return docs.length === 4 && docs.some((d) => d.active);
+      }, 'four tabs, the active one loaded');
+      const loaded = () => docs.filter((d) => d.loaded !== false);
+      assert.deepEqual(loaded().map((d) => [d.name, d.active]), [['b.txt', true]]);
+      assert.deepEqual(docs.filter((d) => d.loaded === false).map((d) => d.name), ['a.txt', 'c.txt', 'd.txt']);
+
+      // "next file": c is read now and shown where it was (line 21, column 1)
+      await app.call('run_action', { action: 'file.next' });
+      await app.until(async () => {
+        docs = await list();
+        return docs.some((d) => d.name === 'c.txt' && d.active);
+      }, 'c.txt after file.next');
+      const c = docs.find((d) => d.name === 'c.txt');
+      const state = await app.call('get_state', { id: c.id });
+      assert.equal(state.selections[0].head.line, 21);
+      // the AI opens a by its path: the same tab, no fifth one
+      const a = await app.call('open_document', { path: paths[0] });
+      await app.until(async () => {
+        docs = await list();
+        return docs.some((d) => d.id === a.id && d.active);
+      }, 'a.txt opened by path');
+      assert.equal(docs.length, 4);
+      assert.deepEqual(docs.filter((d) => d.loaded === false).map((d) => d.name), ['d.txt']);
+
+      // a clean quit asks nothing (nothing is unsaved, d was never read)
+      await app.call('run_action', { action: 'app.quit' });
+      await app.ended();
+      const after = JSON.parse(readFileSync(sessionFile, 'utf8'));
+      assert.deepEqual(after.files.map((f) => f.path), paths);
+      // never looked at: exactly as before
+      assert.deepEqual(after.files[3], before.files[3]);
+      // looked at: its place is the one it was restored to
+      assert.equal(after.files[2].line, 20);
+      assert.equal(after.active, 0);
+    } finally {
+      home.remove();
+    }
+  },
 };
 
-if (import.meta.filename === process.argv[1]) {
+if (import.meta.filename === process.argv[1] && process.argv[2] === 'measure-session') {
+  // node scripts/app-e2e.mjs measure-session 300 1000
+  for (const mb of process.argv.slice(3).map(Number)) {
+    const r = await measureSessionStart(mb);
+    console.log(`3 × ${r.mb} MB in the session: active file after ${r.activeMs} ms, ${r.loaded} loaded, ${r.rssMb} MB resident`);
+  }
+} else if (import.meta.filename === process.argv[1]) {
   const wanted = process.argv.slice(2);
   const names = wanted.length ? wanted : Object.keys(scenarios);
   for (const name of names) {

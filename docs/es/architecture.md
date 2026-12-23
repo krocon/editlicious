@@ -84,6 +84,17 @@
 | `playwright` 1.66.1 (dev, Apache-2.0, versión fija) | Maneja el componente web en Chromium, Firefox y WebKit (`scripts/embed-e2e.mjs`): las reglas de origen de un worker y una CSP no se pueden probar en jsdom. La versión fija es la clave de la caché de navegadores en CI; los navegadores se descargan aparte | 034 |
 | `@angular/elements` (MIT, misma versión que Angular) | Convierte el componente del editor en Custom Element `<editlicious-editor>` (atributos ↔ inputs, eventos); solo en el bundle `pnpm build:element`, no en la app | 025 |
 
+## Restaurar una sesión sin cargarlo todo (037)
+
+Las pestañas de la última sesión aparecen de inmediato; solo se lee el archivo activo, cada uno de los demás cuando se
+activa su pestaña (clic, archivo siguiente/anterior, su número, abrir de nuevo el mismo archivo, la IA).
+`DocumentsStore` conoce dos tipos de pestañas – `LoadedDoc` (una sesión en el motor, `info`) y `PendingDoc` (ruta,
+nombre, posición del cursor) – como una unión que el compilador comprueba; `activeId` siempre nombra una cargada. Los
+nombres y «¿sigue existiendo el archivo?» salen de una sola llamada (`file_names`, solo `stat`). Una pestaña que nunca
+se mira no cuesta nada y vuelve a `session.json` tal como salió. Medido con la compilación de depuración
+(`node scripts/app-e2e.mjs measure-session 300 1000`, tres archivos, el último activo): 3 × 300 MB 12,7 s / 1140 MB
+antes → 4,9 s / 473 MB; 3 × 1 GB 78 s / 3472 MB → 13,9 s / 1251 MB.
+
 ## Recuperación tras un fallo (036)
 
 Los cambios sin guardar se escriben cada dos segundos, y cuando la ventana pierde el foco, en una carpeta de la

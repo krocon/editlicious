@@ -9,7 +9,7 @@ import { PickService } from '../../shared/pick/pick.service';
 import { docInfo, FakeEditorApi, textFrame } from '../../../testing/fake-editor-api';
 import { FakeWorkspaceApi } from '../../../testing/fake-workspace-api';
 import { SettingsStore } from '../settings/settings.store';
-import { DocumentsStore } from './documents.store';
+import { docDirty, docName, docPath, DocumentsStore, LoadedDoc } from './documents.store';
 
 function setup() {
   const api = new FakeEditorApi();
@@ -42,9 +42,14 @@ function setup() {
   return { api, ws, store, answers, asked, buttons, picks, picked };
 }
 
+/** Lets the work a click started (loading a tab) come to its end. */
+const settle = async () => {
+  for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r));
+};
+
 /** Dirty in the store (last frame) and in the engine (what `info` answers). */
 function markDirty(store: DocumentsStore, id: number, api?: FakeEditorApi) {
-  const d = store.docs().find((x) => x.id === id)!;
+  const d = store.docs().find((x) => x.id === id) as LoadedDoc;
   const info = { ...d.info, dirty: true };
   store.onFrame(textFrame(['x'], { info }));
   const fake = api ?? (TestBed.inject(EditorApi) as FakeEditorApi);
@@ -64,7 +69,7 @@ describe('DocumentsStore', () => {
     await store.start();
     await store.openPaths(['/a/one.txt', '/a/two.txt', '/a/one.txt']);
     expect(api.opened).toEqual(['/a/one.txt', '/a/two.txt']);
-    expect(store.docs().map((d) => d.info.path)).toEqual(['/a/one.txt', '/a/two.txt']);
+    expect(store.docs().map(docPath)).toEqual(['/a/one.txt', '/a/two.txt']);
     expect(store.active()?.info.path).toBe('/a/one.txt');
     expect(store.recent()[0]).toBe('/a/one.txt');
     expect(store.tabsVisible()).toBe(true);
@@ -87,11 +92,16 @@ describe('DocumentsStore', () => {
     await store.start();
     expect(store.docs().length).toBe(2);
     expect(store.active()?.info.path).toBe('/s/b.txt');
-    expect(api.sent('goTo')[0]).toEqual({ type: 'goTo', line: 5, ch: 2 });
-    expect(api.sent('scrollTo')[0]).toEqual({ type: 'scrollTo', top: 3 });
+    // the other file is loaded when its tab is activated (design 037) – then caret, scroll and
+    // markers come back
+    store.activate(store.docs()[0].id);
+    await settle();
+    expect(store.active()?.info.path).toBe('/s/a.txt');
+    expect(api.sent('goTo').at(-1)).toEqual({ type: 'goTo', line: 5, ch: 2 });
+    expect(api.sent('scrollTo').at(-1)).toEqual({ type: 'scrollTo', top: 3 });
     // markers come back and go into the session again (design 019)
     expect(api.sent('setMarkers')).toEqual([{ type: 'setMarkers', words: [null, 'row'] }]);
-    const a = store.docs()[0];
+    const a = store.docs()[0] as LoadedDoc;
     store.onFrame(textFrame(['x'], { info: a.info, markerWords: [null, 'row'] }));
     await store.persist();
     expect(ws.savedSessions.at(-1)?.files[0].markers).toEqual([null, 'row']);
@@ -244,7 +254,7 @@ describe('DocumentsStore', () => {
     store.next(-1);
     expect(store.active()?.info.path).toBe('/c');
     store.move(store.docs()[2].id, 0);
-    expect(store.docs().map((d) => d.info.path)).toEqual(['/c', '/a', '/b']);
+    expect(store.docs().map(docPath)).toEqual(['/c', '/a', '/b']);
     expect(docInfo().name).toBe('Untitled');
   });
 
@@ -279,6 +289,209 @@ describe('DocumentsStore', () => {
     store.onFrame(textFrame(['≒'], { info }));
     expect(await store.save()).toBe(true);
     expect(asked.length).toBe(2);
+  });
+
+  describe('a session is restored without loading everything (design 037)', () => {
+    const three = (ws: FakeWorkspaceApi, active = 1) => {
+      ws.session = {
+        ...ws.session,
+        files: [
+          { path: '/s/a.log', line: 1, ch: 2, top: 3 },
+          { path: '/s/b.log', line: 4, ch: 5, top: 6, markers: ['row'] },
+          { path: '/s/c.log', line: 7, ch: 8, top: 9, encoding: 'windows-1251' },
+        ],
+        active,
+      };
+    };
+    // the fake engine names a document by its whole path: compare by the file name
+    const file = (d: { loaded: boolean } & Parameters<typeof docPath>[0]) =>
+      (docPath(d) ?? '').split('/').pop();
+    const tabs = (store: DocumentsStore) => store.docs().map((d) => [file(d), d.loaded]);
+
+    it('opens only the active file; the tabs of the others are there at once', async () => {
+      const { store, api, ws } = setup();
+      three(ws);
+      await store.start();
+      expect(api.opened).toEqual(['/s/b.log']);
+      expect(tabs(store)).toEqual([
+        ['a.log', false],
+        ['b.log', true],
+        ['c.log', false],
+      ]);
+      expect(store.active()?.info.path).toBe('/s/b.log');
+      expect(api.sent('goTo')).toEqual([{ type: 'goTo', line: 4, ch: 5 }]);
+      expect(store.tabsVisible()).toBe(true);
+      // one cheap call names all the tabs
+      expect(ws.fileNameCalls).toEqual([['/s/a.log', '/s/b.log', '/s/c.log']]);
+    });
+
+    it('loads a tab when it is activated – by click, by stepping, by its number', async () => {
+      const { store, api, ws } = setup();
+      three(ws);
+      await store.start();
+      store.next(); // b → c
+      await settle();
+      expect(api.openedHow.at(-1)).toEqual({ path: '/s/c.log', how: { encoding: 'windows-1251' } });
+      expect(store.active()?.info.path).toBe('/s/c.log');
+      expect(api.sent('goTo').at(-1)).toEqual({ type: 'goTo', line: 7, ch: 8 });
+      expect(api.sent('scrollTo').at(-1)).toEqual({ type: 'scrollTo', top: 9 });
+      // the tab kept its place
+      expect(tabs(store)).toEqual([
+        ['a.log', false],
+        ['b.log', true],
+        ['c.log', true],
+      ]);
+      store.activate(store.docs()[0].id);
+      await settle();
+      expect(api.opened).toEqual(['/s/b.log', '/s/c.log', '/s/a.log']);
+      expect(store.active()?.info.path).toBe('/s/a.log');
+      // loaded tabs are not loaded again
+      store.next();
+      store.next();
+      await settle();
+      expect(api.opened.length).toBe(3);
+    });
+
+    it('goes on to the tab asked for last while another is still loading', async () => {
+      const { store, api, ws } = setup();
+      three(ws, 0);
+      await store.start();
+      const [, b, c] = store.docs();
+      // two clicks in a row, and one on a tab that is loading already
+      store.activate(b.id);
+      store.activate(c.id);
+      store.activate(c.id);
+      await settle();
+      expect(api.opened).toEqual(['/s/a.log', '/s/b.log', '/s/c.log']);
+      expect(store.active()?.info.path).toBe('/s/c.log');
+      // the one passed over is loaded too – ready when the user comes back
+      expect(tabs(store).map((t) => t[1])).toEqual([true, true, true]);
+    });
+
+    it('drops files that are gone at the start and tabs whose file cannot be read', async () => {
+      const { store, api, ws } = setup();
+      three(ws, 0);
+      ws.gone.add('/s/b.log');
+      await store.start();
+      expect(tabs(store)).toEqual([
+        ['a.log', true],
+        ['c.log', false],
+      ]);
+      expect(store.message()).toContain('b.log');
+      // deleted after the start: the message comes when the tab is activated, the tab goes
+      api.openErrors.set('/s/c.log', { code: 'not_found', message: 'gone', path: '/s/c.log' });
+      store.activate(store.docs()[1].id);
+      await settle();
+      expect(store.message()).toContain('could not be opened');
+      expect(tabs(store)).toEqual([['a.log', true]]);
+      expect(store.active()?.info.path).toBe('/s/a.log');
+    });
+
+    it('loads the next tab when the active file of the session cannot be read', async () => {
+      const { store, api, ws } = setup();
+      three(ws, 1);
+      api.openErrors.set('/s/b.log', {
+        code: 'permission_denied',
+        message: 'no',
+        path: '/s/b.log',
+      });
+      await store.start();
+      expect(store.active()?.info.path).toBe('/s/a.log');
+      expect(tabs(store)).toEqual([
+        ['a.log', true],
+        ['c.log', false],
+      ]);
+    });
+
+    it('keeps tabs that were never looked at in the session, unchanged', async () => {
+      const { store, ws } = setup();
+      three(ws);
+      await store.start();
+      await store.persist();
+      const saved = ws.savedSessions.at(-1)!;
+      expect(saved.files[0]).toEqual(ws.session.files[0]);
+      expect(saved.files[2]).toEqual(ws.session.files[2]);
+      expect(saved.files.map((f) => f.path)).toEqual(['/s/a.log', '/s/b.log', '/s/c.log']);
+      expect(saved.active).toBe(1);
+      // the names of tabs that are not loaded come from the backend
+      expect(store.docs().map(docName)).toEqual(['a.log', '/s/b.log', 'c.log']);
+    });
+
+    it('asks nothing about tabs that are not loaded: quit, save all, close, close all', async () => {
+      const { store, api, ws, asked } = setup();
+      three(ws);
+      await store.start();
+      expect(await store.saveAll()).toBe(true);
+      await store.checkDisk();
+      expect(api.reloads).toEqual([]);
+      // closing a tab does not load it
+      expect(await store.close(store.docs()[2].id)).toBe(true);
+      expect(tabs(store).length).toBe(2);
+      expect(api.opened).toEqual(['/s/b.log']);
+      // closing the active one moves on to the tab beside it – which is loaded then
+      expect(await store.close()).toBe(true);
+      await settle();
+      expect(store.active()?.info.path).toBe('/s/a.log');
+      await store.quit();
+      expect(ws.quitCalls).toBe(1);
+      expect(asked).toEqual([]);
+    });
+
+    it('closes all tabs without loading any', async () => {
+      const { store, api, ws } = setup();
+      three(ws);
+      await store.start();
+      expect(await store.closeAll()).toBe(true);
+      expect(api.opened).toEqual(['/s/b.log']);
+      expect(store.docs().length).toBe(1);
+      expect(store.active()?.info.path).toBeNull();
+    });
+
+    it('opening the file of a tab that is not loaded uses that tab', async () => {
+      const { store, api, ws } = setup();
+      three(ws, 0);
+      await store.start();
+      await store.openPaths(['/s/c.log', '/x/new.txt']);
+      expect(tabs(store)).toEqual([
+        ['a.log', true],
+        ['b.log', false],
+        ['c.log', true],
+        ['new.txt', true],
+      ]);
+      expect(api.openedHow[1]).toEqual({ path: '/s/c.log', how: { encoding: 'windows-1251' } });
+      // … and so does a file an AI opened
+      store.adopt(docInfo({ id: 77, path: '/s/b.log', name: 'b.log' }), true);
+      expect(tabs(store)[1]).toEqual(['b.log', true]);
+      expect(store.docs().length).toBe(4);
+      expect(store.activeId()).toBe(77);
+      expect(store.docs()[1].markers).toEqual(['row']);
+    });
+
+    it('moves tabs and shows the name of the active one, loaded or not', async () => {
+      const { store, ws } = setup();
+      three(ws);
+      await store.start();
+      store.move(store.docs()[2].id, 0);
+      expect(tabs(store).map((t) => t[0])).toEqual(['c.log', 'a.log', 'b.log']);
+      await store.persist();
+      expect(ws.savedSessions.at(-1)!.files.map((f) => f.path)).toEqual([
+        '/s/c.log',
+        '/s/a.log',
+        '/s/b.log',
+      ]);
+      expect(ws.savedSessions.at(-1)!.active).toBe(2);
+      TestBed.tick();
+      expect(ws.titles.at(-1)).toContain('/s/b.log');
+    });
+
+    it('opens files from the command line at once, as before', async () => {
+      const { store, api, ws } = setup();
+      three(ws);
+      api.paths = ['/c/one.txt', '/c/two.txt'];
+      await store.start();
+      expect(api.opened).toEqual(['/c/one.txt', '/c/two.txt']);
+      expect(tabs(store).every((t) => t[1])).toBe(true);
+    });
   });
 
   describe('recovery after a crash (design 036)', () => {
@@ -316,11 +529,12 @@ describe('DocumentsStore', () => {
       expect(ws.restored).toEqual(['a.edj']);
       expect(ws.discarded).toEqual(['b.edj']);
       expect(ws.orphans.map((o) => o.key)).toEqual(['c.edj']);
-      const paths = store.docs().map((d) => d.info.path);
+      const paths = store.docs().map(docPath);
       expect(paths).toEqual(['/r/notes.txt', '/r/plain.txt']);
-      expect(api.opened).toEqual(['/r/plain.txt']);
-      const back = store.docs()[0];
-      expect(back.info.dirty).toBe(true);
+      expect(api.opened).toEqual([]);
+      expect(docDirty(store.docs()[0])).toBe(true);
+      // the session's other file has its tab, but was not read
+      expect(store.docs()[1].loaded).toBe(false);
       expect(store.recent()).toContain('/r/notes.txt');
       // journalling follows the setting, from the start
       expect(ws.recoveryEnabled).toEqual([true]);
@@ -344,8 +558,8 @@ describe('DocumentsStore', () => {
       expect(ws.restored).toEqual(['d.edj']);
       expect(ws.discarded).toEqual(['f.edj']);
       expect(ws.orphans.map((o) => o.key)).toEqual(['e.edj']);
-      const back = store.docs().find((d) => d.info.dirty)!;
-      expect(back.info.path).toBeNull();
+      const back = store.docs().find(docDirty)!;
+      expect(docPath(back)).toBeNull();
     });
 
     it('says when the end of a backup was damaged or restoring failed', async () => {
@@ -408,7 +622,7 @@ describe('DocumentsStore', () => {
       answers.push('cancel');
       await store.openPaths(['/b/data.bin']);
       expect(asked).toEqual(['Not a text file?']);
-      expect(store.docs().some((d) => d.info.path === '/b/data.bin')).toBe(false);
+      expect(store.docs().some((d) => docPath(d) === '/b/data.bin')).toBe(false);
       // cancelled: no failure message
       expect(store.message()).toBe('');
 
@@ -429,7 +643,7 @@ describe('DocumentsStore', () => {
       // the picker cancelled: nothing opens
       answers.push('encoding');
       await store.openPaths(['/b/data.bin']);
-      expect(store.docs().some((d) => d.info.path === '/b/data.bin')).toBe(false);
+      expect(store.docs().some((d) => docPath(d) === '/b/data.bin')).toBe(false);
       expect(asked.length).toBe(4);
     });
 
@@ -440,39 +654,49 @@ describe('DocumentsStore', () => {
       answers.push('cancel', 'text');
       await store.openPaths(['/b/a.txt', '/b/one.bin', '/b/b.txt', '/b/two.bin']);
       expect(asked.length).toBe(2);
-      expect(store.docs().map((d) => d.info.path)).toEqual(['/b/a.txt', '/b/b.txt', '/b/two.bin']);
+      expect(store.docs().map(docPath)).toEqual(['/b/a.txt', '/b/b.txt', '/b/two.bin']);
       expect(store.active()?.info.path).toBe('/b/two.bin');
     });
 
     it('restores the session the way the user decided, without asking', async () => {
-      const { store, api, ws, asked } = setup();
+      const { store, api, ws, asked, answers } = setup();
       api.binary.add('/s/data.bin').add('/s/now.bin');
       ws.session = {
         ...ws.session,
         files: [
           { path: '/s/a.txt', line: 0, ch: 0, top: 0, encoding: 'windows-1251' },
           { path: '/s/data.bin', line: 0, ch: 0, top: 0, asText: true },
-          // looked like text last time, does not any more: no question at the start
+          // looked like text last time, does not any more
           { path: '/s/now.bin', line: 0, ch: 0, top: 0 },
           { path: '/s/b.txt', line: 0, ch: 0, top: 0 },
         ],
       };
       await store.start();
+      // the active file is read with what was decided; the others wait for their tab (037)
       expect(asked).toEqual([]);
-      expect(api.openedHow.map((o) => o.how)).toEqual([
-        { encoding: 'windows-1251' },
-        { asText: true },
-        {},
-        {},
-      ]);
-      expect(store.docs().map((d) => d.info.path)).toEqual(['/s/a.txt', '/s/data.bin', '/s/b.txt']);
+      expect(api.openedHow).toEqual([{ path: '/s/a.txt', how: { encoding: 'windows-1251' } }]);
+      // never looked at: back into the session as they came out of it
       await store.persist();
-      const files = ws.savedSessions.at(-1)!.files;
-      expect(files.map((f) => [f.encoding, f.asText])).toEqual([
-        ['windows-1251', undefined],
-        [undefined, true],
-        [undefined, undefined],
+      const kept = ws.savedSessions.at(-1)!.files;
+      expect(kept.map((f) => [f.path, f.encoding, f.asText])).toEqual([
+        ['/s/a.txt', 'windows-1251', undefined],
+        ['/s/data.bin', undefined, true],
+        ['/s/now.bin', undefined, undefined],
+        ['/s/b.txt', undefined, undefined],
       ]);
+      // activated: opened as text without a question
+      store.activate(store.docs()[1].id);
+      await settle();
+      expect(asked).toEqual([]);
+      expect(api.openedHow.at(-1)).toEqual({ path: '/s/data.bin', how: { asText: true } });
+      expect(store.active()?.how).toEqual({ asText: true });
+      // the file that turned binary since: the question comes when its tab is activated
+      answers.push('cancel');
+      store.activate(store.docs()[2].id);
+      await settle();
+      expect(asked).toEqual(['Not a text file?']);
+      expect(store.docs().map(docPath)).toEqual(['/s/a.txt', '/s/data.bin', '/s/b.txt']);
+      expect(store.active()?.info.path).toBe('/s/data.bin');
     });
 
     it('remembers an encoding chosen later and reloads with it', async () => {

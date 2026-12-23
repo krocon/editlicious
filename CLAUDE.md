@@ -65,7 +65,10 @@ src/                          Angular 22 (zoneless, Signals, OnPush, Standalone)
   app/features/editor/        EditorView (zeichnet Frames, Scrollleisten, Maus, IME-Textfeld, registriert die
                               Editor-Aktionen)
   app/features/documents/     DocumentsStore (offene Dateien, Öffnen/Speichern/Schließen, Sitzung, Änderungen von
-                              außen, Beenden), TabBar
+                              außen, Beenden, Angebot nach einem Absturz – 036), TabBar. Ein Tab ist `LoadedDoc`
+                              oder `PendingDoc` (Datei der Sitzung, noch nicht geladen – 037): vor `d.info` immer
+                              `d.loaded` fragen oder `docName`/`docPath`/`docDirty` nehmen; `activeId` zeigt nur
+                              auf geladene
   app/features/find/          FindStore (Muster, Optionen, Verlauf), FindBar, GotoBar
   app/shared/ask/             AskService + AskDialog (Fragen als Promise)
   app/shared/pick/            PickService + PickDialog (filterbare Auswahl: Sprache, später Encoding)

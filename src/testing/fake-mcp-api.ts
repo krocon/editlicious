@@ -31,6 +31,11 @@ export class FakeMcpApi extends McpApi {
     this.active = id;
     return Promise.resolve();
   }
+  pending: [string, string][] = [];
+  setPending(tabs: [string, string][]): Promise<void> {
+    this.pending = tabs;
+    return Promise.resolve();
+  }
   disconnect(): Promise<void> {
     this.disconnects++;
     return Promise.resolve();

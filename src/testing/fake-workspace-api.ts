@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { WorkspaceApi } from '../app/core/workspace/workspace-api';
 import { FsError } from '../app/core/errors/fs-error';
 import {
+  FileName,
   PathCompletion,
   RecoveredDoc,
   RecoveryItem,
@@ -51,6 +52,15 @@ export class FakeWorkspaceApi extends WorkspaceApi {
   completeOpenPath(input: string): Promise<PathCompletion> {
     this.completeCalls.push(input);
     return Promise.resolve(this.completions[input] ?? { entries: [], common: null, more: false });
+  }
+  /** Paths whose file is gone. */
+  gone = new Set<string>();
+  fileNameCalls: string[][] = [];
+  fileNames(paths: string[]): Promise<FileName[]> {
+    this.fileNameCalls.push(paths);
+    return Promise.resolve(
+      paths.map((p) => ({ name: p.split('/').pop() ?? p, exists: !this.gone.has(p) })),
+    );
   }
   loadSession(): Promise<SessionFile> {
     return Promise.resolve(this.session);

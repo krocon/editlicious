@@ -2,7 +2,7 @@
 
 > **Slug:** `sitzung-traege` · **Herkunft:** Durchsicht vom 23.12.2026, Punkt 7 · **Braucht:** 004, 036 ·
 > **Umfang:** M
-> Lies zuerst [000-arbeitsweise.md](000-arbeitsweise.md).
+> Lies zuerst [000-arbeitsweise.md](../000-arbeitsweise.md).
 
 ## Ziel
 

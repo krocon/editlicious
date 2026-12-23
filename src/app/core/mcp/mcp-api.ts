@@ -28,6 +28,8 @@ export abstract class McpApi {
   abstract info(): Promise<McpInfo>;
   abstract setActions(actions: [string, string][]): Promise<void>;
   abstract setActive(id: number | null): Promise<void>;
+  /** Tabs whose file is not loaded yet, as `[path, name]` – the AI sees them (design 037). */
+  abstract setPending(tabs: [string, string][]): Promise<void>;
   abstract disconnect(): Promise<void>;
   /** All AI events; returns the function that stops listening. */
   abstract onEvent(fn: (e: McpEvent) => void): Promise<() => void>;
@@ -59,6 +61,10 @@ export class TauriMcpApi extends McpApi {
 
   setActive(id: number | null): Promise<void> {
     return call<void>('mcp_set_active', { id });
+  }
+
+  setPending(tabs: [string, string][]): Promise<void> {
+    return call<void>('mcp_set_pending', { tabs });
   }
 
   disconnect(): Promise<void> {

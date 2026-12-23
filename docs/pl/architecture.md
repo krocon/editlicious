@@ -84,6 +84,17 @@
 | `playwright` 1.66.1 (dev, Apache-2.0, przypięta wersja) | Steruje komponentem webowym w Chromium, Firefoksie i WebKicie (`scripts/embed-e2e.mjs`) – reguł pochodzenia workera i CSP nie da się sprawdzić w jsdom. Przypięta wersja jest kluczem pamięci podręcznej przeglądarek w CI; przeglądarki pobiera się osobno | 034 |
 | `@angular/elements` (MIT, ta sama wersja co Angular) | Zamienia komponent edytora w Custom Element `<editlicious-editor>` (atrybuty ↔ wejścia, zdarzenia); tylko w paczce `pnpm build:element`, brak w aplikacji | 025 |
 
+## Przywracanie sesji bez wczytywania wszystkiego (037)
+
+Karty ostatniej sesji pojawiają się od razu; wczytywany jest tylko aktywny plik, każdy inny – gdy jego karta zostanie
+aktywowana (kliknięcie, następny/poprzedni plik, jego numer, ponowne otwarcie tego samego pliku, AI). `DocumentsStore`
+zna dwa rodzaje kart – `LoadedDoc` (sesja w silniku, `info`) i `PendingDoc` (ścieżka, nazwa, pozycja kursora) – jako
+unię sprawdzaną przez kompilator; `activeId` zawsze wskazuje wczytany dokument. Nazwy i „czy plik jeszcze istnieje”
+pochodzą z jednego wywołania (`file_names`, tylko `stat`). Karta, na którą nigdy się nie spojrzy, nic nie kosztuje i
+wraca do `session.json` w niezmienionej postaci. Pomiar w kompilacji debugowej
+(`node scripts/app-e2e.mjs measure-session 300 1000`, trzy pliki, ostatni aktywny): 3 × 300 MB 12,7 s / 1140 MB
+wcześniej → 4,9 s / 473 MB; 3 × 1 GB 78 s / 3472 MB → 13,9 s / 1251 MB.
+
 ## Odzyskiwanie po awarii (036)
 
 Niezapisane zmiany są zapisywane co dwie sekundy oraz gdy okno traci fokus, w folderze aplikacji; po awarii następne

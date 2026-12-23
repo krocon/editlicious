@@ -858,6 +858,42 @@ pub async fn quit_app(app: AppHandle) -> Result<(), FsError> {
     Ok(())
 }
 
+/// The name to show for a path, and whether its file is there (design 037).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileName {
+    pub name: String,
+    pub exists: bool,
+}
+
+/// Most paths one call answers (a session holds 100 files at most).
+const MAX_FILE_NAMES: usize = 1000;
+
+pub fn file_name_of(path: &str) -> FileName {
+    let p = Path::new(path);
+    FileName {
+        name: p
+            .file_name()
+            .map_or_else(|| path.to_owned(), |n| n.to_string_lossy().into_owned()),
+        // only a look at the folder entry – the file is not opened, let alone read
+        exists: p.is_absolute() && p.is_file(),
+    }
+}
+
+/// Names for the tabs of a session and which of its files are gone – one call, only `stat`
+/// (paths are opaque to the frontend; the start must not wait for any file's content).
+#[tauri::command]
+pub async fn file_names(paths: Vec<String>) -> Result<Vec<FileName>, FsError> {
+    blocking(move || {
+        Ok(paths
+            .iter()
+            .take(MAX_FILE_NAMES)
+            .map(|p| file_name_of(p))
+            .collect())
+    })
+    .await
+}
+
 // ---------------------------------------------------------------- recovery (design 036)
 
 /// Recovery, if it was started in this run.
@@ -1065,6 +1101,28 @@ mod args_tests {
 }
 
 #[cfg(test)]
+mod file_name_tests {
+    use super::file_name_of;
+
+    #[test]
+    fn names_for_the_tabs_of_a_session() {
+        // design 037: only a look at the folder entry – name and "is it there"
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("grüße 😀.txt");
+        std::fs::write(&file, "x").unwrap();
+        let n = file_name_of(&file.to_string_lossy());
+        assert_eq!((n.name.as_str(), n.exists), ("grüße 😀.txt", true));
+        let gone = file_name_of(&dir.path().join("gone.log").to_string_lossy());
+        assert_eq!((gone.name.as_str(), gone.exists), ("gone.log", false));
+        // a folder is no file to open; a relative path is none of ours
+        assert!(!file_name_of(&dir.path().to_string_lossy()).exists);
+        let rel = file_name_of("relative/a.txt");
+        assert_eq!((rel.name.as_str(), rel.exists), ("a.txt", false));
+        assert_eq!(file_name_of("").name, "");
+    }
+}
+
+#[cfg(test)]
 mod command_rules {
     /// Every `#[tauri::command]` in this file is an `async fn`.
     #[test]
@@ -1211,6 +1269,21 @@ pub async fn mcp_set_active(state: State<'_, AppState>, id: Option<u64>) -> Resu
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .active = id;
+    Ok(())
+}
+
+/// The tabs whose file is not loaded yet, as `(path, name)` – the AI sees them in
+/// `list_documents` and opens one by its path (design 037).
+#[tauri::command]
+pub async fn mcp_set_pending(
+    state: State<'_, AppState>,
+    tabs: Vec<(String, String)>,
+) -> Result<(), FsError> {
+    state
+        .mcp_ui
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .pending = tabs;
     Ok(())
 }
 

@@ -33,7 +33,8 @@ einem Aufruf ändert, ist ein Rückgängig-Schritt.
 
 ## Werkzeuge
 
-Zeilen und Spalten beginnen bei 1; ohne `id` arbeitet ein Werkzeug auf dem aktiven Dokument.
+Zeilen und Spalten beginnen bei 1; ohne `id` arbeitet ein Werkzeug auf dem aktiven Dokument. Dateien der letzten Sitzung, deren Tab noch nicht angesehen wurde, sind nicht geladen: `list_documents` nennt sie mit
+`"loaded": false` und ohne `id` – `open_document(path)` lädt eine.
 
 | Werkzeug | |
 |---|---|

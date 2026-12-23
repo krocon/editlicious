@@ -23,6 +23,8 @@ export class McpStore {
   readonly info = signal<McpInfo>({ enabled: false, connections: 0, sidecar: null });
   readonly connections = signal(0);
   private started = false;
+  /** What `setPending` was told last (the list changes rarely, the documents often). */
+  private pendingSent = '[]';
 
   /** Starts following the setting and the events (once, from the app root). */
   start(destroyRef: DestroyRef): void {
@@ -39,6 +41,17 @@ export class McpStore {
     effect(() => {
       const id = this.docs.activeId();
       untracked(() => void this.api.setActive(id).catch(() => undefined));
+    });
+    // tabs of the last session that are not loaded yet: the AI sees them and opens one by path
+    effect(() => {
+      const tabs = this.docs
+        .docs()
+        .filter((d) => !d.loaded)
+        .map((d): [string, string] => [d.path, d.name]);
+      const key = JSON.stringify(tabs);
+      if (key === this.pendingSent) return;
+      this.pendingSent = key;
+      untracked(() => void this.api.setPending(tabs).catch(() => undefined));
     });
     // the actions the AI may run: everything in the palette, labels in the UI language
     effect(() => {

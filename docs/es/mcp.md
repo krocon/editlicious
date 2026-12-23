@@ -34,7 +34,8 @@ Todo lo que la IA cambie en una llamada es un único paso de deshacer.
 
 ## Herramientas
 
-Las líneas y columnas empiezan en 1; sin `id`, la herramienta actúa sobre el documento activo.
+Las líneas y columnas empiezan en 1; sin `id`, la herramienta actúa sobre el documento activo. Los archivos de la última sesión cuya pestaña aún no se ha mirado no están cargados: `list_documents` los nombra con
+`"loaded": false` y sin `id`; `open_document(path)` carga uno.
 
 | Herramienta | |
 |---|---|

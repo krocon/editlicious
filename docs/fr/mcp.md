@@ -35,7 +35,8 @@ la saisie. Tout ce que l'IA modifie lors d'un appel constitue une seule étape d
 
 ## Outils
 
-Les lignes et les colonnes commencent à 1 ; sans `id`, un outil agit sur le document actif.
+Les lignes et les colonnes commencent à 1 ; sans `id`, un outil agit sur le document actif. Les fichiers de la dernière session dont l’onglet n’a pas encore été consulté ne sont pas chargés : `list_documents`
+les cite avec `"loaded": false` et sans `id` – `open_document(path)` en charge un.
 
 | Outil | |
 |---|---|

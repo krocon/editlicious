@@ -2,7 +2,7 @@
 //! the engine's: settings, session, about, path completion, recording and playback, AI control,
 //! video export. Same procedure as `ed-core/src/contract_tests.rs`.
 
-use crate::commands::McpInfo;
+use crate::commands::{FileName, McpInfo, file_name_of};
 use crate::config_file::{ConfigWarning, Loaded};
 use crate::export::{ExportEvent, ExportOptions};
 use crate::mcp::payload;
@@ -210,6 +210,17 @@ fn contract_examples_of_the_app_are_up_to_date() {
         ),
         Sample::new("MCP_EVENTS", "McpEvent[]", mcp),
         Sample::new(
+            "FILE_NAMES",
+            "FileName[]",
+            vec![
+                FileName {
+                    name: "notes.txt".into(),
+                    exists: true,
+                },
+                file_name_of("/no/such/folder/gone.txt"),
+            ],
+        ),
+        Sample::new(
             "RECOVERY_ITEMS",
             "RecoveryItem[]",
             ["ready", "detached", "baseChanged", "damaged"]
@@ -262,6 +273,7 @@ fn contract_examples_of_the_app_are_up_to_date() {
             (
                 "../../app/core/workspace/workspace.models",
                 &[
+                    "FileName",
                     "PathCompletion",
                     "RecoveredDoc",
                     "RecoveryItem",

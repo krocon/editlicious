@@ -91,4 +91,49 @@ describe('McpStore (design 016)', () => {
     await flush();
     expect(api.disconnects).toBe(1);
   });
+
+  it('tells the AI which tabs are not loaded yet, and takes the tab when the AI opens one (037)', async () => {
+    const api = new FakeMcpApi();
+    const ws = new FakeWorkspaceApi();
+    ws.session = {
+      ...ws.session,
+      files: [
+        { path: '/s/a.log', line: 0, ch: 0, top: 0 },
+        { path: '/s/b.log', line: 0, ch: 0, top: 0 },
+        { path: '/s/c.log', line: 0, ch: 0, top: 0 },
+      ],
+      active: 0,
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: McpApi, useValue: api },
+        { provide: SettingsApi, useClass: FakeSettingsApi },
+        { provide: EditorApi, useClass: FakeEditorApi },
+        { provide: RecordingApi, useClass: FakeRecordingApi },
+        { provide: WorkspaceApi, useValue: ws },
+        { provide: OS, useValue: 'other' },
+      ],
+    });
+    const docs = TestBed.inject(DocumentsStore);
+    await docs.start();
+    const store = TestBed.inject(McpStore);
+    runInInjectionContext(TestBed.inject(Injector), () => store.start(TestBed.inject(DestroyRef)));
+    TestBed.tick();
+    await flush();
+    expect(api.pending).toEqual([
+      ['/s/b.log', 'b.log'],
+      ['/s/c.log', 'c.log'],
+    ]);
+    // the AI opens one by its path: the engine reports the new document, the tab becomes it
+    api.emit({
+      kind: 'opened',
+      info: docInfo({ id: 50, path: '/s/c.log', name: 'c.log' }),
+      activate: true,
+    });
+    TestBed.tick();
+    await flush();
+    expect(docs.docs().length).toBe(3);
+    expect(docs.activeId()).toBe(50);
+    expect(api.pending).toEqual([['/s/b.log', 'b.log']]);
+  });
 });

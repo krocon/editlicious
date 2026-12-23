@@ -84,6 +84,17 @@
 | `playwright` 1.66.1 (dev, Apache-2.0, version figée) | Pilote le composant web dans Chromium, Firefox et WebKit (`scripts/embed-e2e.mjs`) – les règles d’origine d’un worker et une CSP ne se testent pas dans jsdom. La version figée est la clé du cache des navigateurs en CI ; les navigateurs se téléchargent à part | 034 |
 | `@angular/elements` (MIT, même version qu'Angular) | Transforme le composant éditeur en Custom Element `<editlicious-editor>` (attributs ↔ entrées, événements) ; uniquement dans le bundle `pnpm build:element`, absent de l'app | 025 |
 
+## Restaurer une session sans tout charger (037)
+
+Les onglets de la dernière session sont là immédiatement ; seul le fichier actif est lu, chacun des autres quand son
+onglet est activé (clic, fichier suivant/précédent, son numéro, rouvrir le même fichier, l’IA). `DocumentsStore`
+connaît deux sortes d’onglets – `LoadedDoc` (une session dans le moteur, `info`) et `PendingDoc` (chemin, nom, position
+du curseur) – sous forme d’une union que le compilateur vérifie ; `activeId` désigne toujours un document chargé. Les
+noms et « le fichier existe-t-il encore » viennent d’un seul appel (`file_names`, uniquement `stat`). Un onglet jamais
+consulté ne coûte rien et retourne dans `session.json` tel qu’il en est sorti. Mesuré avec la version de débogage
+(`node scripts/app-e2e.mjs measure-session 300 1000`, trois fichiers, le dernier actif) : 3 × 300 Mo 12,7 s / 1 140 Mo
+avant → 4,9 s / 473 Mo ; 3 × 1 Go 78 s / 3 472 Mo → 13,9 s / 1 251 Mo.
+
 ## Récupération après un plantage (036)
 
 Les modifications non enregistrées sont écrites toutes les deux secondes, et quand la fenêtre perd le focus, dans un
