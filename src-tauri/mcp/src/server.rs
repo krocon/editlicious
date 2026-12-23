@@ -165,7 +165,7 @@ mod tests {
         assert_eq!(a.len(), 8, "the notification gets no answer");
         assert_eq!(a[0]["result"]["protocolVersion"], "2025-03-26");
         assert_eq!(a[0]["result"]["serverInfo"]["name"], "editlicious");
-        assert_eq!(a[1]["result"]["tools"].as_array().unwrap().len(), 18);
+        assert_eq!(a[1]["result"]["tools"].as_array().unwrap().len(), 19);
         assert_eq!(a[2]["result"]["isError"], false);
         assert_eq!(a[2]["result"]["structuredContent"]["revision"], 4);
         assert!(

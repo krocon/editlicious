@@ -40,8 +40,9 @@ was not looked at yet are not loaded: `list_documents` names them with `"loaded"
 | Tool | |
 |---|---|
 | `list_documents`, `open_document(path, encoding?, as_text?)`, `new_document`, `activate_document(id)`, `save_document(id, path?)` | documents and tabs – a file that does not look like text is refused (`binary_file`) unless `as_text` or an `encoding` is given |
-| `get_state(id)` | revision, lines, encoding, line ending, unsaved, selections |
+| `get_state(id)` | revision, lines, encoding, line ending, unsaved, `follows` (the document follows the end of its file and is read-only until “Follow the end of the file” is switched off: `run_action(id, "view.follow")`), selections |
 | `read_range(id, from_line, to_line?, max_chars?)`, `find(id, pattern, regex?, case?, word?, max_hits?)` | reading, bounded |
+| `extract_lines(id, pattern, regex?, case?, word?, invert?)` | the lines with a match (`invert`: without one) as a new, unnamed document in its own tab; the source stays as it is; `lines: 0` = no such line, no document |
 | `goto(id, line, column?)`, `select(id, from, to)` | caret and selection |
 | `type_text(id, text, tempo?, cpm?, seed?, typos?, ms?, expected_revision?)` | typing – `tempo: human` types like a person and waits until done |
 | `replace_selection(id, text, expected_revision?)`, `run_command(id, command)` | edits; `command` = any engine command, e.g. `{"type":"sortLines","options":{"unique":true}}` |

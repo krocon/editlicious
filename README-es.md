@@ -23,6 +23,8 @@ el mismo motor, un **componente web** para tus propias páginas
 - **Sin distracciones** – menú, pestañas y barra de estado se ocultan; todo está al alcance con atajos de teclado y la
   paleta de comandos.
 - **Tus codificaciones, tus saltos de línea** – detectados al cargar, conservados al guardar; el guardado es atómico.
+- **Registros en los que aún se escribe** – el nuevo final de un archivo llega sin volver a leerlo; «Seguir el final
+  del archivo» muestra las líneas nuevas en cuanto llegan; las líneas con coincidencias pasan a un documento nuevo.
 - **Buscar y reemplazar** con expresiones regulares, una marca por cada coincidencia junto a la barra de desplazamiento,
   ir a línea.
 - **Múltiples cursores y selección en columna**, ordenar líneas, cambiar mayúsculas/minúsculas, mover, duplicar y unir

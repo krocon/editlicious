@@ -24,6 +24,9 @@ et, avec le même moteur, un **composant Web** pour vos propres pages
   de commandes.
 - **Vos encodages, vos fins de ligne** – détectés au chargement, préservés à l'enregistrement ; la sauvegarde est
   atomique.
+- **Journaux encore en cours d’écriture** – la nouvelle fin d’un fichier arrive sans relire le fichier ; « Suivre la
+  fin du fichier » affiche les nouvelles lignes dès leur arrivée ; les lignes avec un résultat vont dans un nouveau
+  document.
 - **Rechercher et remplacer** avec expressions régulières, repère pour chaque occurrence le long de la barre de
   défilement, aller à la ligne.
 - **Curseurs multiples et sélection en colonne**, tri des lignes, changement de casse, déplacer, dupliquer et joindre

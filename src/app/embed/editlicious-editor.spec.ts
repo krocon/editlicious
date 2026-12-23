@@ -463,6 +463,10 @@ describe('EditliciousEditor (design 025)', () => {
     api.matchCount = { total: 4, current: 1 };
     expect(await ea.find('fn')).toEqual({ total: 4, current: 1 });
     expect(ea.runAction('find.open')).toBe(true);
+    // one document per element and no file: what the app does with files is not there (038)
+    for (const id of ['view.follow', 'find.linesWith', 'find.linesWithout']) {
+      expect(ea.runAction(id)).toBe(false);
+    }
     await ea.setValue('set');
     expect(api.texts.get(id)).toBe('set');
     expect(await ea.getSlice(1, 1)).toBe('set');

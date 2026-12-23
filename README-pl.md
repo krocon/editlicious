@@ -23,6 +23,8 @@ silnikiem także jako **Web Component** dla własnych stron
 - **Bez rozpraszaczy** – menu, karty i pasek stanu można ukryć; wszystko jest dostępne skrótem klawiszowym oraz przez
   paletę poleceń.
 - **Twoje kodowania, twoje końce wierszy** – wykrywane przy otwieraniu, zachowywane przy zapisie; zapis jest atomowy.
+- **Logi, do których wciąż się pisze** – nowy koniec pliku pojawia się bez ponownego czytania całości; „Śledź koniec
+  pliku” pokazuje nowe wiersze, gdy tylko nadejdą; wiersze z trafieniami trafiają do nowego dokumentu.
 - **Wyszukiwanie i zamiana** z wyrażeniami regularnymi, znacznikiem każdego trafienia przy pasku przewijania oraz
   przechodzeniem do wiersza.
 - **Wielokrotne kursory i zaznaczanie kolumnowe**, sortowanie wierszy, zmiana wielkości liter, przenoszenie,

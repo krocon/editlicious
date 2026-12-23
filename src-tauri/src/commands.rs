@@ -12,6 +12,7 @@ use crate::editor::model::{Command, Frame};
 use crate::editor::playback::Tempo;
 use crate::editor::{Clipboard, Session};
 use crate::error::{FsError, FsErrorCode};
+use crate::follow::{self, Follower, Refresh};
 use crate::model::AppInfo;
 use crate::playback::{self, PlaybackCheck, PlaybackEvent, RecordingInfo, Source};
 use crate::recovery::{self, RecoveredDoc, Recovery, RecoveryItem};
@@ -52,6 +53,9 @@ pub struct AppState {
     /// Recovery after a crash (design 036), started with the first command that needs it;
     /// `None` inside: its folder cannot be used.
     recovery: std::sync::OnceLock<Option<Arc<Recovery>>>,
+    /// The clock of "follow the end of the file" (design 038 B), started when the first
+    /// document follows.
+    follower: std::sync::OnceLock<()>,
 }
 
 impl AppState {
@@ -282,10 +286,14 @@ pub async fn document_info(state: State<'_, AppState>, id: u64) -> Result<DocInf
 /// Runs one editor command (design 003) and returns the frame to draw.
 #[tauri::command]
 pub async fn editor_command(
+    app: AppHandle,
     state: State<'_, AppState>,
     id: u64,
     cmd: Command,
 ) -> Result<Frame, FsError> {
+    if matches!(cmd, Command::SetFollow { follow: true }) {
+        start_follower(&app);
+    }
     // a playback runs: only the view may change (design 015 E10)
     if !cmd.is_view_only() && state.playback_of(id).is_some() {
         return Err(FsError::new(
@@ -622,7 +630,8 @@ pub async fn startup_paths(state: State<'_, AppState>) -> Result<Vec<String>, Fs
 }
 
 /// Reloads a document from disk (changed outside, design 004 E6); caret and scroll stay.
-/// `encoding` and `as_text` as in [`open_document`].
+/// `encoding` and `as_text` as in [`open_document`]. Like opening, the reload reports its
+/// progress to `on_event` and `cancel_load(load_id)` stops it (design 038 A5).
 #[tauri::command]
 pub async fn reload_document(
     state: State<'_, AppState>,
@@ -630,21 +639,28 @@ pub async fn reload_document(
     encoding: Option<String>,
     only_if_clean: Option<bool>,
     as_text: Option<bool>,
+    load_id: u64,
+    on_event: Channel<LoadEvent>,
 ) -> Result<DocInfo, FsError> {
     let only_if_clean = only_if_clean.unwrap_or(false);
     let handle = state.sessions.get(id)?;
     let opts = load_options(encoding.as_deref(), as_text)?;
     let recovery = started_recovery(&state);
+    let sessions = state.sessions.clone();
     blocking(move || {
         let path = lock_doc(&handle)
             .doc
             .path
             .clone()
             .ok_or_else(|| FsError::new(FsErrorCode::InvalidPath, "no path", None))?;
-        let never = AtomicBool::new(false);
+        let cancel = sessions.start_load(load_id);
         // with an encoding: "reopen with encoding" (design 010 E2); a file opened as text
         // although it does not look like it is read that way again (design 032 E5)
-        let loaded = load::load_file_with(&path, &opts, &never, &mut |_, _| {})?;
+        let result = load::load_file_with(&path, &opts, &cancel, &mut |loaded, total| {
+            let _ = on_event.send(LoadEvent::Progress { loaded, total });
+        });
+        sessions.finish_load(load_id);
+        let loaded = result?;
         let mut s = lock_doc(&handle);
         // typed into while the file was read: the user decides (design 013 review #3)
         if only_if_clean && s.doc.dirty() {
@@ -660,6 +676,62 @@ pub async fn reload_document(
             r.watch(id, &mut s);
         }
         Ok(s.doc.info(id))
+    })
+    .await
+}
+
+/// Looks at the file of a document: a file that only grew gets its new end appended (not an
+/// edit – the document stays unchanged), everything else is reported. Cheap when nothing
+/// happened (one `stat`): the check on window focus. Files that are followed are looked at by
+/// the clock ([`crate::follow`]), which sends the same answer as an event.
+#[tauri::command]
+pub async fn refresh_document(state: State<'_, AppState>, id: u64) -> Result<Refresh, FsError> {
+    let handle = state.sessions.get(id)?;
+    blocking(move || {
+        let mut s = lock_doc(&handle);
+        let kind = Refresh::kind_of(&s.refresh_from_disk(&AtomicBool::new(false))?);
+        Ok(Refresh {
+            kind,
+            info: s.doc.info(id),
+        })
+    })
+    .await
+}
+
+/// The lines with a match of `query` – or, with `invert`, those without one – as a new,
+/// unnamed document with the encoding, line ending and language of its source (design 038 C).
+/// Works on a snapshot (the source stays usable), reports its progress, `cancel_load(load_id)`
+/// stops it. `None`: no line at all – no document is made. Nothing of the text crosses IPC.
+#[tauri::command]
+pub async fn extract_lines(
+    state: State<'_, AppState>,
+    id: u64,
+    query: crate::search::Query,
+    invert: bool,
+    load_id: u64,
+    on_event: Channel<LoadEvent>,
+) -> Result<Option<DocInfo>, FsError> {
+    let re = crate::search::compile(&query)?;
+    let handle = state.sessions.get(id)?;
+    let sessions = state.sessions.clone();
+    let recovery = started_recovery(&state);
+    blocking(move || {
+        // the source is locked for a moment only
+        let source = lock_doc(&handle).extraction();
+        let new_id = sessions.reserve_id();
+        let cancel = sessions.start_load(load_id);
+        let made = source.into_session(&re, invert, new_id, &cancel, &mut |loaded, total| {
+            let _ = on_event.send(LoadEvent::Progress { loaded, total });
+        });
+        sessions.finish_load(load_id);
+        let Some(mut session) = made? else {
+            return Ok(None);
+        };
+        if let Some(r) = &recovery {
+            r.watch(new_id, &mut session);
+        }
+        sessions.insert(new_id, session);
+        info_of(&sessions, new_id).map(Some)
     })
     .await
 }
@@ -925,6 +997,28 @@ fn recovery_of(app: &AppHandle) -> Option<Arc<Recovery>> {
         .clone()
 }
 
+/// Starts the clock of "follow the end of the file" (once): every second the sessions that
+/// follow get a look at their files, and the UI hears what happened ([`follow::EVENT`]).
+fn start_follower(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    state.follower.get_or_init(|| {
+        let sessions = state.sessions.clone();
+        let handle = app.clone();
+        let _ = std::thread::Builder::new()
+            .name("follow".into())
+            .spawn(move || {
+                use tauri::Emitter;
+                let follower = Follower::default();
+                loop {
+                    std::thread::sleep(follow::INTERVAL);
+                    for news in follower.pass(&sessions) {
+                        let _ = handle.emit(follow::EVENT, news);
+                    }
+                }
+            });
+    });
+}
+
 /// What the status line should say about the journals.
 fn tell_recovery(app: &AppHandle, said: Vec<recovery::RecoveryStatus>) {
     use tauri::Emitter;
@@ -1164,6 +1258,14 @@ impl crate::mcp::Ui for TauriUi {
         self.emit("mcp-activate", payload::activate(id));
     }
     fn changed(&self, id: u64) {
+        // the AI may have switched "follow the end of the file" on with an engine command
+        let sessions = self.0.state::<AppState>().sessions.clone();
+        if sessions
+            .get(id)
+            .is_ok_and(|h| h.try_lock().is_ok_and(|s| s.following()))
+        {
+            start_follower(&self.0);
+        }
         self.emit("mcp-changed", payload::changed(id));
     }
     fn action(&self, id: u64, action: &str) {

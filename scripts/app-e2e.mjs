@@ -12,6 +12,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import {
+  appendFileSync,
   createWriteStream,
   existsSync,
   linkSync,
@@ -219,9 +220,90 @@ export async function measureSessionStart(mb) {
     docs = (await app.call('list_documents')).documents;
     const loaded = docs.filter((d) => d.loaded !== false && d.lines > 1).length;
     const result = { mb, activeMs: active, loaded, rssMb: rssMb(app.pid) };
-    await app.stop();
     return result;
   } finally {
+    await stop();
+    home.remove();
+  }
+}
+
+/**
+ * Follows a log that gets 1 MB per second for `minutes` minutes (design 038: processor and
+ * memory over ten minutes). Says what the process used on average and how its memory grew.
+ */
+export async function measureFollow(minutes) {
+  const home = makeHome();
+  let stop = async () => {};
+  try {
+    const log = join(home.files, 'growing.log');
+    const line = '2026-12-23 10:00:00 INFO a line of a growing log file, eighty bytes long ......\n';
+    const block = line.repeat(13107);
+    writeFileSync(log, line);
+    const app = await startApp(home, { args: [log] });
+    stop = app.stop;
+    let id = 0;
+    await app.until(async () => {
+      const d = (await app.call('list_documents')).documents.find((x) => x.path === log);
+      id = d?.id ?? 0;
+      return !!d?.active;
+    }, 'the log');
+    await app.call('run_action', { id, action: 'view.follow' });
+    await app.until(async () => (await app.call('get_state', { id })).follows, 'following');
+    const usage = () => {
+      const out = execFileSync('ps', ['-o', '%cpu=,rss=', '-p', String(app.pid)], { encoding: 'utf8' });
+      const [cpu, rss] = out.trim().split(/\s+/).map(Number);
+      return { cpu, rss: Math.round(rss / 1024) };
+    };
+    const first = usage();
+    const cpus = [];
+    const lines = async () => (await app.call('get_state', { id })).lines;
+    // per append: how long until its lines are in the document (looked at every 50 ms)
+    const waiting = [];
+    const lags = [];
+    let appended = 2;
+    let done = false;
+    let failed = null;
+    const watch = (async () => {
+      while (!done || waiting.length) {
+        const have = await lines();
+        while (waiting.length && have >= waiting[0].lines) {
+          const lag = Date.now() - waiting.shift().at;
+          lags.push(lag);
+          if (lag > 3000 && process.env.E2E_VERBOSE) console.log(`after ${lags.length} s: ${lag} ms behind`);
+        }
+        assert.ok(!waiting.length || Date.now() - waiting[0].at < 60000, 'the app stopped following');
+        await sleep(50);
+      }
+    })().catch((e) => (failed = e));
+    for (let second = 1; second <= minutes * 60; second++) {
+      const t = Date.now();
+      appendFileSync(log, block);
+      appended += 13107;
+      waiting.push({ at: Date.now(), lines: appended });
+      if (failed) throw failed;
+      if (second % 10 === 0) cpus.push(usage().cpu);
+      await sleep(Math.max(0, 1000 - (Date.now() - t)));
+    }
+    done = true;
+    await watch;
+    if (failed) throw failed;
+    lags.sort((x, y) => x - y);
+    const worstLag = lags.at(-1);
+    const medianLag = lags[lags.length >> 1];
+    const last = usage();
+    const result = {
+      minutes,
+      appendedMb: minutes * 60,
+      cpuAvg: Math.round((cpus.reduce((a, b) => a + b, 0) / cpus.length) * 10) / 10,
+      cpuMax: Math.max(...cpus),
+      rssStart: first.rss,
+      rssEnd: last.rss,
+      worstLagMs: worstLag,
+      medianLagMs: medianLag,
+    };
+    return result;
+  } finally {
+    await stop();
     home.remove();
   }
 }
@@ -488,6 +570,132 @@ const scenarios = {
       home.remove();
     }
   },
+
+  /**
+   * Prompt 038: a log that is still written to. The new end of a file that grew comes without
+   * reading the file again; "follow the end of the file" shows new lines within about a second,
+   * survives a rotation and a file that is gone for a while; the lines with a match go into a
+   * new document. The big file has `E2E_BIG_LINES` lines (default 1 million; the prompt's 10
+   * million: `E2E_BIG_LINES=10000000`).
+   */
+  async '038'() {
+    const home = makeHome();
+    try {
+      const log = join(home.files, 'app.log');
+      const line = (n) => `2026-12-23 10:00:00 INFO request ${n} done\n`;
+      writeFileSync(log, Array.from({ length: 1000 }, (_, n) => line(n)).join(''));
+      const app = await startApp(home, { args: [log] });
+      const list = async () => (await app.call('list_documents')).documents;
+      let docs = [];
+      await app.until(async () => (docs = await list()).some((d) => d.path === log && d.active), 'the log');
+      const id = docs.find((d) => d.path === log).id;
+      const state = () => app.call('get_state', { id });
+      assert.equal((await state()).lines, 1001);
+
+      // ---- follow: new lines appear within about a second, the caret stays at the end
+      await app.call('run_action', { action: 'view.follow' });
+      await app.until(async () => (await state()).follows, 'the document follows');
+      assert.equal((await state()).selections[0].head.line, 1001);
+      // a document that follows is read-only – the AI is told so
+      await assert.rejects(app.call('type_text', { id, text: 'x' }), /read_only/);
+      assert.equal((await state()).lines, 1001);
+      let slowest = 0;
+      for (let round = 0; round < 5; round++) {
+        const t = Date.now();
+        appendFileSync(log, line(1000 + round * 2) + line(1001 + round * 2));
+        await app.until(async () => (await state()).lines === 1003 + round * 2, 'the appended lines', 4000);
+        slowest = Math.max(slowest, Date.now() - t);
+      }
+      assert.ok(slowest < 2500, `new lines took ${slowest} ms`);
+      let s = await state();
+      assert.equal(s.unsaved, false);
+      assert.equal(s.selections[0].head.line, 1011);
+      const last = await app.call('read_range', { id, from_line: 1010 });
+      assert.match(last.text, /request 1009 done/);
+      // half a line, then the rest: the text is whole in the end
+      appendFileSync(log, '2026-12-23 10:00:01 WARN sl');
+      await app.until(async () => (await state()).chars > s.chars, 'half a line');
+      appendFileSync(log, 'ow – ä€😀\n');
+      await app.until(async () => (await state()).lines === 1012, 'the rest of the line');
+      assert.match((await app.call('read_range', { id, from_line: 1011 })).text, /WARN slow – ä€😀/);
+
+      // ---- rotation: the file starts again, the app reads it whole and goes on following
+      writeFileSync(log, line(1) + line(2));
+      await app.until(async () => (await state()).lines === 3, 'the rotated file', 5000);
+      assert.equal((await state()).follows, true);
+      appendFileSync(log, line(3));
+      await app.until(async () => (await state()).lines === 4, 'a line after the rotation', 4000);
+
+      // ---- gone for a while: nothing breaks, it goes on when the file is back
+      rmSync(log);
+      await sleep(2500);
+      assert.equal((await state()).lines, 4);
+      writeFileSync(log, line(1));
+      await app.until(async () => (await state()).lines === 2, 'the file that came back', 5000);
+      assert.equal((await state()).follows, true);
+
+      // ---- off: the document can be edited again (whether the clock rests is a frontend test:
+      // here the window may get the focus at any time, and that looks at the file too)
+      await app.call('run_action', { action: 'view.follow' });
+      await app.until(async () => !(await state()).follows, 'following is off');
+      await app.call('type_text', { id, text: 'x' });
+      assert.equal((await state()).unsaved, true);
+      await app.call('run_command', { id, command: { type: 'undo' } });
+
+      // ---- a big log: the lines with ERROR into a new document; the source stays usable
+      const lines = Number(process.env.E2E_BIG_LINES ?? 1_000_000);
+      const big = join(home.files, 'big.log');
+      await new Promise((done) => {
+        const out = createWriteStream(big);
+        let n = 0;
+        const more = () => {
+          while (n < lines) {
+            let block = '';
+            for (const end = Math.min(lines, n + 20000); n < end; n++) {
+              block += n % 1000 === 7 ? `10:00:00 ERROR request ${n} failed\n` : `10:00:00 INFO request ${n} done\n`;
+            }
+            if (!out.write(block)) return out.once('drain', more);
+          }
+          out.end(done);
+        };
+        more();
+      });
+      const bigDoc = await app.call('open_document', { path: big });
+      const before = rssMb(app.pid);
+      let t = Date.now();
+      const made = await app.call('extract_lines', { id: bigDoc.id, pattern: 'ERROR', case: true });
+      const extractMs = Date.now() - t;
+      assert.equal(made.lines, lines / 1000 + 1);
+      assert.equal(made.document.path, null);
+      assert.equal(made.document.dirty, true);
+      const first = await app.call('read_range', { id: made.document.id, from_line: 1, to_line: 2 });
+      assert.equal(first.text, '10:00:00 ERROR request 7 failed\n10:00:00 ERROR request 1007 failed');
+      await app.until(async () => (await list()).some((d) => d.id === made.document.id && d.active), 'the new tab');
+      // the other way round: every line but those
+      const others = await app.call('extract_lines', { id: bigDoc.id, pattern: 'ERROR', case: true, invert: true });
+      assert.equal(others.lines, lines - lines / 1000 + 1);
+      // nothing fits: no document
+      const tabs = (await list()).length;
+      assert.deepEqual(await app.call('extract_lines', { id: bigDoc.id, pattern: 'no such text' }), { lines: 0 });
+      assert.equal((await list()).length, tabs);
+
+      // ---- the big file grows by three lines: its new end comes without reading it again
+      await app.call('activate_document', { id: bigDoc.id });
+      await app.until(async () => (await list()).some((d) => d.id === bigDoc.id && d.active), 'the big log in front');
+      appendFileSync(big, '10:00:01 INFO one\n10:00:01 INFO two\n10:00:01 INFO three\n');
+      await app.call('run_action', { id: bigDoc.id, action: 'view.follow' });
+      t = Date.now();
+      await app.until(async () => (await app.call('get_state', { id: bigDoc.id })).lines === lines + 4, 'three new lines', 8000);
+      const appendMs = Date.now() - t;
+      console.log(
+        `  038: ${lines} lines – ERROR lines into a new document in ${extractMs} ms; three appended lines after ${appendMs} ms; ` +
+          `${before} MB resident before, ${rssMb(app.pid)} MB after`,
+      );
+      await app.stop();
+    } finally {
+      home.remove();
+    }
+  },
 };
 
 if (import.meta.filename === process.argv[1] && process.argv[2] === 'measure-session') {
@@ -496,6 +704,13 @@ if (import.meta.filename === process.argv[1] && process.argv[2] === 'measure-ses
     const r = await measureSessionStart(mb);
     console.log(`3 × ${r.mb} MB in the session: active file after ${r.activeMs} ms, ${r.loaded} loaded, ${r.rssMb} MB resident`);
   }
+} else if (import.meta.filename === process.argv[1] && process.argv[2] === 'measure-follow') {
+  // node scripts/app-e2e.mjs measure-follow 10
+  const r = await measureFollow(Number(process.argv[3] ?? 10));
+  console.log(
+    `followed ${r.minutes} min at 1 MB/s (${r.appendedMb} MB): processor ${r.cpuAvg} % on average (highest ${r.cpuMax} %), ` +
+      `${r.rssStart} MB resident at the start, ${r.rssEnd} MB at the end; new lines there after ${r.medianLagMs} ms (median), at most ${r.worstLagMs} ms`,
+  );
 } else if (import.meta.filename === process.argv[1]) {
   const wanted = process.argv.slice(2);
   const names = wanted.length ? wanted : Object.keys(scenarios);

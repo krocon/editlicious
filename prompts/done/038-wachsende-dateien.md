@@ -2,7 +2,7 @@
 
 > **Slug:** `wachsende-dateien` · **Herkunft:** Durchsicht vom 23.12.2026, Punkt 8; Folge-Idee „Log-Modus“
 > (legacy §8) · **Braucht:** 004, 006, 010, 025 (Schreibschutz), 037 · **Umfang:** M–L
-> Lies zuerst [000-arbeitsweise.md](000-arbeitsweise.md).
+> Lies zuerst [000-arbeitsweise.md](../000-arbeitsweise.md).
 
 ## Ziel
 

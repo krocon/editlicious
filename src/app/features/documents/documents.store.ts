@@ -1,6 +1,6 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { EditorApi } from '../../core/editor/editor-api';
-import { DocInfo, Frame, OpenHow } from '../../core/editor/editor.models';
+import { DocInfo, Frame, OpenHow, Refresh } from '../../core/editor/editor.models';
 import { describeFsError, FsError, toFsError } from '../../core/errors/fs-error';
 import { WorkspaceApi } from '../../core/workspace/workspace-api';
 import {
@@ -143,6 +143,8 @@ export class DocumentsStore {
     await this.ws.recoveryConfigure(this.settings.settings().crashRecovery).catch(() => undefined);
     await this.recover();
     void this.ws.onRecoveryStatus((s) => this.onRecoveryStatus(s)).catch(() => undefined);
+    // the engine's clock of "follow the end of the file" (design 038 B)
+    void this.api.onRefreshed((r) => void this.took(r, false)).catch(() => undefined);
     const paths = await this.api.startupPaths().catch((): string[] => []);
     if (paths.length > 0) {
       await this.openPaths(paths);
@@ -388,8 +390,9 @@ export class DocumentsStore {
 
   // ---------------------------------------------------------------- frames from the view
 
-  /** Every frame tells us dirty state, caret and scroll of its document. */
+  /** Every frame tells us dirty state, caret and scroll of its document – and whether it follows. */
   onFrame(f: Frame): void {
+    this.setFollowing(f.info.id, f.follow);
     this.docs.update((docs) =>
       docs.map((d) =>
         d.loaded && d.id === f.info.id
@@ -784,6 +787,8 @@ export class DocumentsStore {
     if (this.wanted === id) this.wanted = null;
     // a tab without a session has nothing to close in the engine; one that is being loaded
     // closes its session itself when the load is done (`fill`)
+    this.setFollowing(id, false);
+    this.gone.delete(id);
     if (gone.loaded) await this.api.close(id).catch(() => undefined);
     if (this.activeId() === id) {
       this.activeId.set(null);
@@ -858,54 +863,191 @@ export class DocumentsStore {
 
   private checking = false;
 
-  /** On window focus: reload unchanged documents, ask for changed ones (design 004 E6). */
+  /**
+   * On window focus: a file that grew gets its new end, an unchanged document whose file
+   * changed otherwise is read again, a changed one is asked about (designs 004 E6, 038 A).
+   */
   async checkDisk(): Promise<void> {
     if (this.checking) return;
     this.checking = true;
     try {
       for (const d of this.docs()) {
         // a tab that is not loaded is read fresh when it is activated
-        if (!d.loaded || !d.info.path) continue;
-        const s = await this.api.diskState(d.id).catch(() => null);
-        if (!s) continue;
-        if (s.missing) {
-          this.message.set(T.missing(d.info.name));
-          continue;
-        }
-        if (!s.changed) continue;
-        let reload = !d.info.dirty;
-        if (!reload) {
-          const answer = await this.ask.ask({
-            title: T.changedTitle,
-            message: T.changed(d.info.name),
-            buttons: [
-              { id: 'keep', label: T.keepMine },
-              { id: 'reload', label: T.reload, primary: true },
-            ],
-            cancel: 'keep',
-          });
-          reload = answer === 'reload';
-        }
-        if (reload) {
-          try {
-            // the store's dirty flag may be a frame behind: Rust checks again (review #3)
-            const info = await this.api.reload(
-              d.id,
-              d.how?.encoding,
-              !d.info.dirty,
-              d.how?.asText ?? false,
-            );
-            this.updateInfo(info);
-            this.message.set(T.reloaded(info.name));
-            this.reloaded.update((n) => n + 1);
-          } catch (e) {
-            // edited meanwhile: the next check asks
-            if (toFsError(e).code !== 'document_edited') this.fail(e);
-          }
-        }
+        if (d.loaded && d.info.path) await this.look(d.id, true);
       }
     } finally {
       this.checking = false;
+    }
+  }
+
+  /** Files that were reported as gone – said once, not at every look. */
+  private readonly gone = new Set<number>();
+  /** Documents whose file is being read again (or asked about) right now. */
+  private readonly reading = new Set<number>();
+
+  /** Looks at the file of one document because the window got the focus. */
+  private async look(id: number, byUser: boolean): Promise<void> {
+    const r = await this.api.refresh(id).catch(() => null);
+    if (r) await this.took(r, byUser);
+  }
+
+  /**
+   * What a look at the file of a document found. `byUser`: the window got the focus – then a
+   * changed document is asked about and what happened is said. The clock of "follow the end
+   * of the file" (it runs in the engine, `onRefreshed`) never asks and does not announce every
+   * new line (design 038 B5).
+   */
+  private async took(r: Refresh, byUser: boolean): Promise<void> {
+    const id = r.info.id;
+    const d = this.loadedDoc(id);
+    if (!d) return;
+    if (r.kind === 'missing') {
+      if (byUser || !this.gone.has(id)) this.message.set(T.missing(d.info.name));
+      this.gone.add(id);
+      return;
+    }
+    this.gone.delete(id);
+    if (r.kind === 'unchanged') return;
+    if (r.kind === 'appended') {
+      this.updateInfo(r.info);
+      if (byUser) this.message.set(T.grown(r.info.name));
+      if (this.activeId() === id) this.reloaded.update((n) => n + 1);
+      return;
+    }
+    if (this.reading.has(id)) return;
+    this.reading.add(id);
+    try {
+      // the engine's word counts: the store's dirty flag may be a frame behind (review #3)
+      let reload = !r.info.dirty;
+      if (!reload) {
+        if (!byUser) return;
+        const answer = await this.ask.ask({
+          title: T.changedTitle,
+          message: T.changed(d.info.name),
+          buttons: [
+            { id: 'keep', label: T.keepMine },
+            { id: 'reload', label: T.reload, primary: true },
+          ],
+          cancel: 'keep',
+        });
+        reload = answer === 'reload';
+      }
+      if (reload) await this.readAgain(d, !r.info.dirty);
+    } finally {
+      this.reading.delete(id);
+    }
+  }
+
+  /** Reads the whole file again, with its progress (design 038 A5). */
+  private async readAgain(d: LoadedDoc, onlyIfClean: boolean): Promise<void> {
+    const name = d.info.name;
+    this.loading.set({ name, progress: 0 });
+    try {
+      const info = await this.api.reload(
+        d.id,
+        d.how?.encoding,
+        onlyIfClean,
+        d.how?.asText ?? false,
+        (e) => {
+          if (e.kind === 'progress')
+            this.loading.set({ name, progress: e.total ? e.loaded / e.total : 1 });
+        },
+      );
+      this.updateInfo(info);
+      this.message.set(T.reloaded(info.name));
+      this.reloaded.update((n) => n + 1);
+    } catch (e) {
+      // edited meanwhile: the next check asks
+      if (toFsError(e).code !== 'document_edited') this.fail(e);
+    } finally {
+      this.loading.set(null);
+    }
+  }
+
+  // ---------------------------------------------------------------- follow the end (038 B)
+
+  /**
+   * The documents that follow the end of their file – what the frames say. The engine holds
+   * the flag (a session that follows is read-only and stays at the end, `Frame.follow`) and
+   * runs the clock: a timer here would stand still as soon as the window is covered by
+   * another one, which is when a log is followed. What the clock finds arrives in `took`.
+   */
+  readonly following = signal<ReadonlySet<number>>(new Set());
+
+  private setFollowing(id: number, on: boolean): void {
+    // a late frame of a tab that was closed meanwhile changes nothing
+    if (this.following().has(id) === on || (on && !this.loadedDoc(id))) return;
+    const next = new Set(this.following());
+    if (on) next.add(id);
+    else next.delete(id);
+    this.following.set(next);
+  }
+
+  /**
+   * `view.follow`: the active document starts or stops following the end of its file. A
+   * document with unsaved changes does not start – what is appended would have to overwrite
+   * them. The engine keeps the flag; the view draws again (it then shows the end).
+   */
+  async toggleFollow(): Promise<void> {
+    const d = this.active();
+    if (!d?.info.path) return;
+    const on = this.following().has(d.id);
+    if (!on && d.info.dirty) {
+      this.message.set(T.followUnsaved(d.info.name));
+      return;
+    }
+    try {
+      this.onFrame(await this.api.command(d.id, { type: 'setFollow', follow: !on }));
+      // what is new since the last look comes at once, not a second later
+      if (!on) await this.look(d.id, false);
+      this.reloaded.update((n) => n + 1);
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  // ---------------------------------------------------------------- lines into a new document
+
+  private extracting: number | null = null;
+
+  /**
+   * The lines of the active document with a match of the current search – `invert`: those
+   * without one – as a new, unnamed document (design 038 C). The engine does it on a snapshot
+   * and reports its progress; running the action again stops it.
+   */
+  async extractLines(invert: boolean): Promise<void> {
+    if (this.extracting !== null) {
+      await this.api.cancelLoad(this.extracting).catch(() => undefined);
+      return;
+    }
+    const d = this.active();
+    if (!d) return;
+    const query = this.find.query();
+    if (!query.pattern) {
+      this.message.set(T.noPattern);
+      return;
+    }
+    const name = d.info.name;
+    this.loading.set({ name, progress: 0 });
+    try {
+      const l = this.api.extractLines(d.id, query, invert, (e) => {
+        if (e.kind === 'progress')
+          this.loading.set({ name, progress: e.total ? e.loaded / e.total : 1 });
+      });
+      this.extracting = l.loadId;
+      const info = await l.done;
+      if (info) {
+        this.adopt(info, true);
+        this.message.set(T.extracted(info.lineCount));
+      } else {
+        this.message.set(invert ? T.noLinesWithout(name) : T.noLinesWith(name));
+      }
+    } catch (e) {
+      if (toFsError(e).code === 'cancelled') this.message.set(T.extractStopped);
+      else this.fail(e);
+    } finally {
+      this.extracting = null;
+      this.loading.set(null);
     }
   }
 

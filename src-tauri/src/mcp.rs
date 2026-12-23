@@ -452,6 +452,34 @@ impl Tools {
                     .collect();
                 Ok(json!({"hits": hits, "more": more}))
             }
+            "extract_lines" => {
+                let (_, h) = self.handle(args)?;
+                let query = Query {
+                    pattern: req_str(args, "pattern")?.to_owned(),
+                    regex: opt_bool(args, "regex"),
+                    case_sensitive: opt_bool(args, "case"),
+                    whole_word: opt_bool(args, "word"),
+                };
+                let re = search::compile(&query)?;
+                // the source is locked for a moment only (design 038 C)
+                let source = lock_doc(&h).extraction();
+                let id = self.sessions.reserve_id();
+                let made = source.into_session(
+                    &re,
+                    opt_bool(args, "invert"),
+                    id,
+                    &AtomicBool::new(false),
+                    &mut |_, _| {},
+                )?;
+                let Some(mut session) = made else {
+                    return Ok(json!({"lines": 0}));
+                };
+                self.ui.created(id, &mut session);
+                self.sessions.insert(id, session);
+                let info = lock_doc(&self.sessions.get(id)?).doc.info(id);
+                self.ui.opened(&info, true);
+                Ok(json!({"lines": info.line_count, "document": info}))
+            }
             "goto" => {
                 let p = pos_arg(args, "goto")?;
                 let (id, h) = self.handle(args)?;
@@ -591,6 +619,8 @@ pub fn state_of(id: u64, s: &Session) -> Value {
         "lineEnding": i.line_ending,
         "unsaved": i.dirty,
         "recording": s.is_recording(),
+        // follows the end of its file: read-only until that is switched off (design 038 B)
+        "follows": s.following(),
         "selections": sels,
     })
 }
@@ -856,6 +886,53 @@ mod tests {
 
     fn text(t: &Tools) -> String {
         lock_doc(&t.sessions.get(1).unwrap()).doc.rope().to_string()
+    }
+
+    #[test]
+    fn extract_lines_makes_a_new_document_of_the_lines_with_a_match() {
+        let (t, ui) = tools("INFO a\nERROR b\nINFO c\nERROR d\n");
+        let r = t
+            .call("extract_lines", &json!({"pattern": "ERROR", "case": true}))
+            .unwrap();
+        assert_eq!(r["lines"], 3);
+        let id = r["document"]["id"].as_u64().unwrap();
+        assert_eq!(r["document"]["dirty"], true);
+        assert!(r["document"]["path"].is_null());
+        let made = lock_doc(&t.sessions.get(id).unwrap())
+            .doc
+            .rope()
+            .to_string();
+        assert_eq!(made, "ERROR b\nERROR d\n");
+        // the source is untouched; the app got a tab
+        assert_eq!(text(&t), "INFO a\nERROR b\nINFO c\nERROR d\n");
+        assert!(ui.log().iter().any(|l| l.starts_with("opened:")));
+        // the other lines
+        let r = t
+            .call(
+                "extract_lines",
+                &json!({"id": 1, "pattern": "^ERROR", "regex": true, "invert": true}),
+            )
+            .unwrap();
+        let id = r["document"]["id"].as_u64().unwrap();
+        let made = lock_doc(&t.sessions.get(id).unwrap())
+            .doc
+            .rope()
+            .to_string();
+        assert_eq!(made, "INFO a\nINFO c\n");
+        // no line: no document
+        let before = t.sessions.ids().len();
+        let r = t
+            .call("extract_lines", &json!({"id": 1, "pattern": "nothing"}))
+            .unwrap();
+        assert_eq!(r, json!({"lines": 0}));
+        assert_eq!(t.sessions.ids().len(), before);
+        let e = t
+            .call(
+                "extract_lines",
+                &json!({"id": 1, "pattern": "(", "regex": true}),
+            )
+            .unwrap_err();
+        assert_eq!(e.code, FsErrorCode::InvalidSearch);
     }
 
     #[test]

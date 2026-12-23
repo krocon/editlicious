@@ -2,6 +2,7 @@
 // Examples of what Rust sends, each checked against its hand-written TypeScript type.
 // After changing a DTO: `pnpm contract:update`.
 import type { AppInfo } from '../../app/core/about/about.models';
+import type { Refresh } from '../../app/core/editor/editor.models';
 import type { McpEvent, McpInfo } from '../../app/core/mcp/mcp-api';
 import type { ExportEvent, PlaybackCheck, PlaybackEvent, RecordingInfo } from '../../app/core/recording/recording.models';
 import type { LoadedSettings } from '../../app/core/settings/settings.models';
@@ -194,6 +195,7 @@ export const PLAYBACK_EVENTS = [
       "decoColumn": false,
       "decos": [],
       "firstLine": 0,
+      "follow": false,
       "hint": null,
       "info": {
         "bom": false,
@@ -395,6 +397,93 @@ export const FILE_NAMES = [
     "name": "gone.txt"
   }
 ] satisfies FileName[];
+
+export const REFRESHES = [
+  {
+    "info": {
+      "bom": false,
+      "canRedo": false,
+      "canUndo": false,
+      "charCount": 8,
+      "decodeErrors": false,
+      "dirty": false,
+      "encoding": "UTF-8",
+      "fileSize": 0,
+      "id": 7,
+      "inexactEncoding": false,
+      "lineCount": 3,
+      "lineEnding": "lf",
+      "mixedLineEndings": false,
+      "name": "Untitled",
+      "path": null,
+      "revision": 0
+    },
+    "kind": "unchanged"
+  },
+  {
+    "info": {
+      "bom": false,
+      "canRedo": false,
+      "canUndo": false,
+      "charCount": 8,
+      "decodeErrors": false,
+      "dirty": false,
+      "encoding": "UTF-8",
+      "fileSize": 0,
+      "id": 7,
+      "inexactEncoding": false,
+      "lineCount": 3,
+      "lineEnding": "lf",
+      "mixedLineEndings": false,
+      "name": "Untitled",
+      "path": null,
+      "revision": 0
+    },
+    "kind": "appended"
+  },
+  {
+    "info": {
+      "bom": false,
+      "canRedo": false,
+      "canUndo": false,
+      "charCount": 8,
+      "decodeErrors": false,
+      "dirty": false,
+      "encoding": "UTF-8",
+      "fileSize": 0,
+      "id": 7,
+      "inexactEncoding": false,
+      "lineCount": 3,
+      "lineEnding": "lf",
+      "mixedLineEndings": false,
+      "name": "Untitled",
+      "path": null,
+      "revision": 0
+    },
+    "kind": "rewritten"
+  },
+  {
+    "info": {
+      "bom": false,
+      "canRedo": false,
+      "canUndo": false,
+      "charCount": 8,
+      "decodeErrors": false,
+      "dirty": false,
+      "encoding": "UTF-8",
+      "fileSize": 0,
+      "id": 7,
+      "inexactEncoding": false,
+      "lineCount": 3,
+      "lineEnding": "lf",
+      "mixedLineEndings": false,
+      "name": "Untitled",
+      "path": null,
+      "revision": 0
+    },
+    "kind": "missing"
+  }
+] satisfies Refresh[];
 
 export const RECOVERY_ITEMS = [
   {

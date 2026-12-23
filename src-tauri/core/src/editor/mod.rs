@@ -158,6 +158,8 @@ pub struct Session {
     last_recording: Option<recording::Recording>,
     /// Edits are refused (design 025 E1).
     read_only: bool,
+    /// The session follows the end of its file (design 038 B) – read-only while it does.
+    follow: bool,
     /// The snippet being filled in (design 030).
     snippet: Option<snippet::SnippetState>,
     /// Markers the page put on the text (design 029).
@@ -186,6 +188,51 @@ struct Expansion {
 
 /// A place in the view: document line and row within the line (fraction = part of a row).
 type VPos = (usize, f64);
+
+/// The text of a session and what a document made of some of its lines inherits (see
+/// [`Session::extraction`]).
+pub struct Extraction {
+    rope: ropey::Rope,
+    encoding: &'static encoding_rs::Encoding,
+    bom: bool,
+    line_ending: crate::document::model::LineEnding,
+    language: Option<String>,
+}
+
+impl Extraction {
+    /// The lines with a match of `re` – with `invert` those without one – as a new session
+    /// `id`: unnamed, with the encoding, line ending and language of the source, and "changed"
+    /// (it was never saved; closing it asks). `Ok(None)`: no such line – no document.
+    /// `progress(bytes done, bytes in all)`; `cancelled` when `cancel` was set.
+    pub fn into_session(
+        self,
+        re: &Regex,
+        invert: bool,
+        id: u64,
+        cancel: &std::sync::atomic::AtomicBool,
+        progress: &mut dyn FnMut(u64, u64),
+    ) -> Result<Option<Session>, FsError> {
+        let le = self.line_ending.as_str();
+        let lines = search::extract_lines(&self.rope, re, invert, le, cancel, progress)
+            .ok_or_else(|| FsError::new(crate::error::FsErrorCode::Cancelled, "cancelled", None))?;
+        if lines.len_bytes() == 0 {
+            return Ok(None);
+        }
+        let mut doc = Document::new_empty(self.line_ending);
+        doc.encoding = self.encoding;
+        doc.bom = self.bom;
+        doc.restore_text(lines);
+        doc.mark_restored();
+        let mut session = Session::new(doc, id);
+        if self.language.is_some() {
+            let cmd = Command::SetLanguage {
+                name: self.language,
+            };
+            let _ = session.run(cmd, &mut MemoryClipboard::default());
+        }
+        Ok(Some(session))
+    }
+}
 
 impl Session {
     pub fn new(doc: Document, id: u64) -> Self {
@@ -224,6 +271,7 @@ impl Session {
             recorder: None,
             last_recording: None,
             read_only: false,
+            follow: false,
             snippet: None,
             decos: deco::Decos::default(),
             comment_marks: Vec::new(),
@@ -290,6 +338,60 @@ impl Session {
         self.track();
         self.normalize();
         self.clamp_scroll();
+    }
+
+    pub fn following(&self) -> bool {
+        self.follow
+    }
+
+    /// Scrolls so the last line stands at the bottom of the view.
+    fn scroll_to_end(&mut self) {
+        let lines = self.doc.line_count() as f64;
+        self.top = (lines - self.view_lines.floor().max(1.0)).max(0.0);
+        self.clamp_scroll();
+    }
+
+    /// The file may have grown (design 038 A): what was appended comes into the document
+    /// without reading the rest again. A view that showed the end stays at the end, a caret at
+    /// the end stays there; a view scrolled up stays where it is. Anything but an append is
+    /// reported and left to the caller ([`Tail::Rewritten`]: read it whole, or ask).
+    pub fn refresh_from_disk(
+        &mut self,
+        cancel: &std::sync::atomic::AtomicBool,
+    ) -> Result<crate::document::tail::Tail, FsError> {
+        use crate::document::tail::Tail;
+        let lines = self.doc.line_count() as f64;
+        let at_end = self.top + self.view_lines >= lines - 1.0;
+        let end = self.doc.char_to_pos(self.doc.rope().len_chars());
+        let caret_at_end =
+            self.cursors.len() == 1 && self.cursors[0].is_empty() && self.cursors[0].head == end;
+        let tail = self.doc.refresh_from_disk(cancel)?;
+        if matches!(tail, Tail::Appended { .. }) {
+            self.sync_tracked();
+            if caret_at_end {
+                let end = self.doc.char_to_pos(self.doc.rope().len_chars());
+                self.cursors = vec![Cursor::caret(end)];
+            }
+            if at_end {
+                self.scroll_to_end();
+            } else {
+                self.clamp_scroll();
+            }
+        }
+        Ok(tail)
+    }
+
+    /// What "lines with a match into a new document" takes from this session (design 038 C):
+    /// a snapshot of the text – a clone of a rope shares it – so that the long part runs
+    /// without the session being locked.
+    pub fn extraction(&self) -> Extraction {
+        Extraction {
+            rope: self.doc.rope().clone(),
+            encoding: self.doc.encoding,
+            bom: self.doc.bom,
+            line_ending: self.doc.line_ending,
+            language: self.language().map(str::to_owned),
+        }
     }
 
     /// Keeps the document's change log exactly while something follows positions.
@@ -500,6 +602,18 @@ impl Session {
                 self.read_only = read_only;
                 if read_only {
                     self.completion = None;
+                }
+                reveal = Reveal::No;
+            }
+            Command::SetFollow { follow } => {
+                self.follow = follow;
+                self.read_only = follow;
+                if follow {
+                    // a log that is followed is read at its end
+                    self.completion = None;
+                    let end = self.doc.char_to_pos(self.doc.rope().len_chars());
+                    self.cursors = vec![Cursor::caret(end)];
+                    self.scroll_to_end();
                 }
                 reveal = Reveal::No;
             }
@@ -2129,6 +2243,7 @@ impl Session {
                     .collect(),
             }),
             read_only: self.read_only,
+            follow: self.follow,
             snippet: self.snippet.is_some(),
             decos,
             deco_column: self.decos.has_symbols(),

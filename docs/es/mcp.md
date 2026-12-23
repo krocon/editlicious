@@ -40,8 +40,9 @@ Las líneas y columnas empiezan en 1; sin `id`, la herramienta actúa sobre el d
 | Herramienta | |
 |---|---|
 | `list_documents`, `open_document(path, encoding?, as_text?)`, `new_document`, `activate_document(id)`, `save_document(id, path?)` | documentos y pestañas – lo que no parece texto se rechaza (`binary_file`), salvo con `as_text` o una `encoding` |
-| `get_state(id)` | revisión, líneas, codificación, fin de línea, sin guardar, selecciones |
+| `get_state(id)` | revisión, líneas, codificación, fin de línea, sin guardar, `follows` (el documento sigue el final de su archivo y es de solo lectura hasta desactivar «Seguir el final del archivo»: `run_action(id, "view.follow")`), selecciones |
 | `read_range(id, from_line, to_line?, max_chars?)`, `find(id, pattern, regex?, case?, word?, max_hits?)` | lectura acotada |
+| `extract_lines(id, pattern, regex?, case?, word?, invert?)` | las líneas con una coincidencia (`invert`: sin ella) como documento nuevo sin nombre en su propia pestaña; el origen queda como está; `lines: 0` = ninguna línea, ningún documento |
 | `goto(id, line, column?)`, `select(id, from, to)` | cursor y selección |
 | `type_text(id, text, tempo?, cpm?, seed?, typos?, ms?, expected_revision?)` | escritura: `tempo: human` escribe como una persona y espera hasta terminar |
 | `replace_selection(id, text, expected_revision?)`, `run_command(id, command)` | edición; `command` = cualquier comando del motor, p. ej. `{"type":"sortLines","options":{"unique":true}}` |

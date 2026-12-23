@@ -40,8 +40,9 @@ Wiersze i kolumny liczone są od 1; bez parametru `id` narzędzie działa na akt
 | Narzędzie | |
 |---|---|
 | `list_documents`, `open_document(path, encoding?, as_text?)`, `new_document`, `activate_document(id)`, `save_document(id, path?)` | dokumenty i karty – to, co nie wygląda na tekst, jest odrzucane (`binary_file`), chyba że podano `as_text` lub `encoding` |
-| `get_state(id)` | wersja (rewizja), wiersze, kodowanie, znak końca linii, stan niezapisania, zaznaczenia |
+| `get_state(id)` | wersja (rewizja), wiersze, kodowanie, znak końca linii, stan niezapisania, `follows` (dokument śledzi koniec swojego pliku i jest tylko do odczytu, dopóki „Śledź koniec pliku” nie zostanie wyłączone: `run_action(id, "view.follow")`), zaznaczenia |
 | `read_range(id, from_line, to_line?, max_chars?)`, `find(id, pattern, regex?, case?, word?, max_hits?)` | ograniczony odczyt |
+| `extract_lines(id, pattern, regex?, case?, word?, invert?)` | wiersze z trafieniem (`invert`: bez niego) jako nowy, nienazwany dokument we własnej karcie; źródło zostaje bez zmian; `lines: 0` = brak takich wierszy, brak dokumentu |
 | `goto(id, line, column?)`, `select(id, from, to)` | kursor i zaznaczenie |
 | `type_text(id, text, tempo?, cpm?, seed?, typos?, ms?, expected_revision?)` | pisanie – `tempo: human` pisze jak człowiek i czeka do zakończenia |
 | `replace_selection(id, text, expected_revision?)`, `run_command(id, command)` | edycja; `command` = dowolne polecenie silnika, np. `{"type":"sortLines","options":{"unique":true}}` |

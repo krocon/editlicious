@@ -78,6 +78,15 @@ pub struct LineEndingCounter {
 }
 
 impl LineEndingCounter {
+    /// A counter for text that follows a CR: that CR is counted here – as a CRLF if the text
+    /// starts with LF, else on its own (design 038: a file read in the middle of a CRLF).
+    pub fn after_cr() -> Self {
+        Self {
+            stats: LineEndingStats::default(),
+            pending_cr: true,
+        }
+    }
+
     pub fn feed(&mut self, text: &str) {
         let bytes = text.as_bytes();
         if bytes.is_empty() {

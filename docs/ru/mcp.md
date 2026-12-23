@@ -40,8 +40,9 @@ editlicious может управляться ИИ-ассистентом, на�
 | Инструмент | |
 |---|---|
 | `list_documents`, `open_document(path, encoding?, as_text?)`, `new_document`, `activate_document(id)`, `save_document(id, path?)` | документы и вкладки – то, что не похоже на текст, отклоняется (`binary_file`), если не указаны `as_text` или `encoding` |
-| `get_state(id)` | ревизия, строки, кодировка, перевод строки, несохранённые изменения, выделения |
+| `get_state(id)` | ревизия, строки, кодировка, перевод строки, несохранённые изменения, `follows` (документ следит за концом своего файла и доступен только для чтения, пока «Следить за концом файла» не выключено: `run_action(id, "view.follow")`), выделения |
 | `read_range(id, from_line, to_line?, max_chars?)`, `find(id, pattern, regex?, case?, word?, max_hits?)` | ограниченное чтение |
+| `extract_lines(id, pattern, regex?, case?, word?, invert?)` | строки с совпадением (`invert`: без него) как новый безымянный документ в отдельной вкладке; источник не меняется; `lines: 0` = таких строк нет, документа нет |
 | `goto(id, line, column?)`, `select(id, from, to)` | курсор и выделение |
 | `type_text(id, text, tempo?, cpm?, seed?, typos?, ms?, expected_revision?)` | набор текста — `tempo: human` печатает как человек и ждёт завершения |
 | `replace_selection(id, text, expected_revision?)`, `run_command(id, command)` | правки; `command` = любая команда движка, например `{"type":"sortLines","options":{"unique":true}}` |

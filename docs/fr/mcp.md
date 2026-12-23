@@ -41,8 +41,9 @@ les cite avec `"loaded": false` et sans `id` – `open_document(path)` en charge
 | Outil | |
 |---|---|
 | `list_documents`, `open_document(path, encoding?, as_text?)`, `new_document`, `activate_document(id)`, `save_document(id, path?)` | documents et onglets – ce qui ne ressemble pas à du texte est refusé (`binary_file`), sauf avec `as_text` ou un `encoding` |
-| `get_state(id)` | révision, lignes, encodage, fin de ligne, non enregistré, sélections |
+| `get_state(id)` | révision, lignes, encodage, fin de ligne, non enregistré, `follows` (le document suit la fin de son fichier et reste en lecture seule jusqu’à ce que « Suivre la fin du fichier » soit désactivé : `run_action(id, "view.follow")`), sélections |
 | `read_range(id, from_line, to_line?, max_chars?)`, `find(id, pattern, regex?, case?, word?, max_hits?)` | lecture bornée |
+| `extract_lines(id, pattern, regex?, case?, word?, invert?)` | les lignes avec un résultat (`invert` : sans) dans un nouveau document sans nom, dans son propre onglet ; la source reste telle quelle ; `lines: 0` = aucune ligne, pas de document |
 | `goto(id, line, column?)`, `select(id, from, to)` | curseur et sélection |
 | `type_text(id, text, tempo?, cpm?, seed?, typos?, ms?, expected_revision?)` | saisie – `tempo: human` tape comme une personne et attend la fin |
 | `replace_selection(id, text, expected_revision?)`, `run_command(id, command)` | modifications ; `command` = n'importe quelle commande du moteur, p. ex. `{"type":"sortLines","options":{"unique":true}}` |

@@ -68,6 +68,19 @@ describe('StatusBar', () => {
     expect(ran).toEqual(['view.language', 'file.encoding', 'file.lineEnding']);
   });
 
+  it('says that the document follows the end of its file (design 038 B1)', async () => {
+    TestBed.configureTestingModule({ imports: [StatusBar], providers: PROVIDERS });
+    const fixture = TestBed.createComponent(StatusBar);
+    const el = fixture.nativeElement as HTMLElement;
+    fixture.componentRef.setInput('frame', textFrame(['x']));
+    await fixture.whenStable();
+    expect(el.querySelector('.follow')).toBeNull();
+    fixture.componentRef.setInput('frame', textFrame(['x'], { follow: true, readOnly: true }));
+    await fixture.whenStable();
+    expect(el.querySelector('.follow')?.textContent).toBe('FOLLOW');
+    expect(el.querySelector('.follow')?.getAttribute('title')).toContain('read-only');
+  });
+
   it('formats sizes', () => {
     expect(formatSize(999)).toBe('999 B');
     expect(formatSize(1500)).toBe('1.5 KB');

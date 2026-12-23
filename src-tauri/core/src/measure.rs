@@ -422,3 +422,121 @@ fn measure_013() {
         slow.join("\n")
     );
 }
+
+/// Files that grow (design 038): what the new end of a big file costs compared with reading
+/// the file again, following a file that gets 1 MB per second, and pulling lines out.
+#[test]
+#[ignore]
+fn measure_038() {
+    use crate::document::tail::Tail;
+    use std::io::Write as _;
+    let mb = megabytes();
+    let dir = tempfile::tempdir().unwrap();
+    let lines = mb * 10_000;
+    let big = dir.path().join("big.log");
+    step(
+        &format!("write {mb} MB / {lines} lines (generator)"),
+        || write_big(&big, lines),
+    );
+    let mut s = step("open", || open(&big));
+    let cancel = AtomicBool::new(false);
+    step("look at the unchanged file", || {
+        assert_eq!(s.refresh_from_disk(&cancel).unwrap(), Tail::Unchanged)
+    });
+    let append = |bytes: usize| {
+        let mut f = std::fs::OpenOptions::new().append(true).open(&big).unwrap();
+        let line = "2026-12-23 10:00:00.000 INFO  [worker-1] appended line, about a hundred bytes long ............\n";
+        let mut left = bytes;
+        while left > 0 {
+            let n = left.min(line.len());
+            // whole lines only: the last one is cut to the byte count at a line's end
+            f.write_all(&line.as_bytes()[line.len() - n..]).unwrap();
+            left -= n;
+        }
+    };
+    append(1024);
+    let tail = step("the new end: 1 KB appended", || {
+        s.refresh_from_disk(&cancel).unwrap()
+    });
+    let Tail::Appended { bytes, read } = tail else {
+        panic!("not appended: {tail:?}");
+    };
+    println!("    appended {bytes} bytes, read {read} bytes from disk");
+    assert_eq!(bytes, 1024);
+    assert!(read < 64 * 1024);
+    assert!(!s.doc.dirty());
+    // a minute of a log that gets 1 MB per second
+    run(&mut s, Command::SetFollow { follow: true });
+    let before = memory();
+    let t = Instant::now();
+    let mut slowest = 0.0f64;
+    for _ in 0..60 {
+        append(1 << 20);
+        let one = Instant::now();
+        assert!(matches!(
+            s.refresh_from_disk(&cancel).unwrap(),
+            Tail::Appended { .. }
+        ));
+        run(&mut s, Command::Frame);
+        slowest = slowest.max(one.elapsed().as_secs_f64() * 1e3);
+    }
+    println!(
+        "follow: 60 × 1 MB appended                   {:>10.1} ms   slowest look + frame {slowest:.1} ms   {}",
+        t.elapsed().as_secs_f64() * 1e3,
+        rss()
+    );
+    if let (Some(a), Some(b)) = (before, memory()) {
+        println!(
+            "    memory grew by {} MB for 60 MB of text",
+            b.0.saturating_sub(a.0)
+        );
+    }
+    // the colours of what was appended: how fast the highlighter catches up in the background
+    {
+        let lang = crate::highlight::detect(Some("big.log"), "").unwrap();
+        let mut h = crate::highlight::Highlighter::new(&lang).unwrap();
+        let all = s.doc.line_count();
+        let t = Instant::now();
+        let _ = h.styles(&s.doc, all - 45, all - 1);
+        let want = (all - 45) / crate::highlight::CHECKPOINT_EVERY - 1;
+        while h.checkpoint_count() < want && t.elapsed().as_secs() < 300 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let secs = t.elapsed().as_secs_f64();
+        println!(
+            "    highlighting: {all} log lines in the background in {:.0} ms ({:.0} lines/s)",
+            secs * 1e3,
+            all as f64 / secs
+        );
+    }
+    run(&mut s, Command::SetFollow { follow: false });
+    step("  … for comparison: the whole file again", || {
+        let l = load_file(&big, &cancel, &mut |_, _| {}).unwrap();
+        s.replace_document(Document::from_loaded(l, &big));
+    });
+    // lines into a new document
+    let re = search::compile(&Query {
+        pattern: "needle".into(),
+        case_sensitive: true,
+        ..Default::default()
+    })
+    .unwrap();
+    let made = step(
+        "lines with “needle” (1 of 1000) into a new document",
+        || {
+            s.extraction()
+                .into_session(&re, false, 2, &cancel, &mut |_, _| {})
+                .unwrap()
+                .unwrap()
+        },
+    );
+    assert_eq!(made.doc.line_count(), lines / 1000 + 1);
+    drop(made);
+    let made = step("lines without it into a new document", || {
+        s.extraction()
+            .into_session(&re, true, 3, &cancel, &mut |_, _| {})
+            .unwrap()
+            .unwrap()
+    });
+    assert!(made.doc.line_count() > lines - lines / 1000);
+}

@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { Channel } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { call } from '../backend/call';
 import {
   Command,
@@ -11,13 +12,14 @@ import {
   MatchCount,
   Query,
   OpenHow,
+  Refresh,
   SaveRequest,
 } from './editor.models';
 
 /** A running load: cancel it with {@link EditorApi.cancelLoad}. */
-export interface Loading {
+export interface Loading<T = DocInfo> {
   loadId: number;
-  done: Promise<DocInfo>;
+  done: Promise<T>;
 }
 
 /**
@@ -44,7 +46,29 @@ export abstract class EditorApi {
     encoding?: string,
     onlyIfClean?: boolean,
     asText?: boolean,
+    onProgress?: (e: LoadEvent) => void,
   ): Promise<DocInfo>;
+  /**
+   * Looks at the file of a document; a file that only grew gets its new end appended – not an
+   * edit, and without reading the rest again (design 038 A).
+   */
+  abstract refresh(id: number): Promise<Refresh>;
+  /**
+   * What the engine's clock found in the file of a document that follows the end of its file
+   * (once a second, design 038 B): every append, and once that the file was rewritten or is
+   * gone. Resolves with the function that stops listening.
+   */
+  abstract onRefreshed(fn: (r: Refresh) => void): Promise<() => void>;
+  /**
+   * The lines with a match of `query` (`invert`: without one) as a new, unnamed document
+   * (design 038 C); `null`: no such line. Cancel with {@link cancelLoad}.
+   */
+  abstract extractLines(
+    id: number,
+    query: Query,
+    invert: boolean,
+    onProgress?: (e: LoadEvent) => void,
+  ): Loading<DocInfo | null>;
   abstract diskState(id: number): Promise<DiskState>;
   /** Counts on a snapshot; a newer count cancels an older one (`cancelled`). */
   abstract countMatches(id: number, query: Query): Promise<MatchCount>;
@@ -102,13 +126,44 @@ export class TauriEditorApi extends EditorApi {
     return call<string[]>('startup_paths');
   }
 
-  reload(id: number, encoding?: string, onlyIfClean = false, asText = false): Promise<DocInfo> {
+  reload(
+    id: number,
+    encoding?: string,
+    onlyIfClean = false,
+    asText = false,
+    onProgress?: (e: LoadEvent) => void,
+  ): Promise<DocInfo> {
+    const onEvent = new Channel<LoadEvent>();
+    onEvent.onmessage = (e) => onProgress?.(e);
     return call<DocInfo>('reload_document', {
       id,
       encoding: encoding ?? null,
       onlyIfClean,
       asText,
+      loadId: ++loadSeq,
+      onEvent,
     });
+  }
+
+  refresh(id: number): Promise<Refresh> {
+    return call<Refresh>('refresh_document', { id });
+  }
+
+  onRefreshed(fn: (r: Refresh) => void): Promise<() => void> {
+    return listen<Refresh>('file-refreshed', (e) => fn(e.payload));
+  }
+
+  extractLines(
+    id: number,
+    query: Query,
+    invert: boolean,
+    onProgress?: (e: LoadEvent) => void,
+  ): Loading<DocInfo | null> {
+    const loadId = ++loadSeq;
+    const onEvent = new Channel<LoadEvent>();
+    onEvent.onmessage = (e) => onProgress?.(e);
+    const args = { id, query, invert, loadId, onEvent };
+    return { loadId, done: call<DocInfo | null>('extract_lines', args) };
   }
 
   diskState(id: number): Promise<DiskState> {

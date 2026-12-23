@@ -114,6 +114,19 @@ pub fn list() -> Vec<Value> {
             &["pattern"],
         ),
         tool(
+            "extract_lines",
+            "Puts the lines with a match (invert: the lines without one) into a new, unnamed document in its own tab; the source stays as it is. Answers with the line count and the new document (lines: 0 = no such line, no document).",
+            json!({
+                "id": id(),
+                "pattern": {"type": "string"},
+                "regex": {"type": "boolean"},
+                "case": {"type": "boolean", "description": "case-sensitive"},
+                "word": {"type": "boolean", "description": "whole words only"},
+                "invert": {"type": "boolean", "description": "the lines without a match"}
+            }),
+            &["pattern"],
+        ),
+        tool(
             "goto",
             "Puts the caret at line/column (1-based) and scrolls there.",
             json!({"id": id(), "line": {"type": "integer", "minimum": 1}, "column": {"type": "integer", "minimum": 1}}),
@@ -199,7 +212,7 @@ mod tests {
     #[test]
     fn every_tool_has_a_unique_name_a_description_and_an_object_schema() {
         let names = names();
-        assert_eq!(names.len(), 18);
+        assert_eq!(names.len(), 19);
         let mut sorted = names.clone();
         sorted.sort();
         sorted.dedup();

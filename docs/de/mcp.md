@@ -39,8 +39,9 @@ Zeilen und Spalten beginnen bei 1; ohne `id` arbeitet ein Werkzeug auf dem aktiv
 | Werkzeug | |
 |---|---|
 | `list_documents`, `open_document(path, encoding?, as_text?)`, `new_document`, `activate_document(id)`, `save_document(id, path?)` | Dokumente und Tabs – was nicht nach Text aussieht, wird abgelehnt (`binary_file`), außer mit `as_text` oder einer `encoding` |
-| `get_state(id)` | Revision, Zeilen, Zeichenkodierung, Zeilenende, ungespeichert, Auswahlen |
+| `get_state(id)` | Revision, Zeilen, Zeichenkodierung, Zeilenende, ungespeichert, `follows` (das Dokument folgt dem Dateiende und ist schreibgeschützt, bis „Dem Dateiende folgen“ wieder aus ist: `run_action(id, "view.follow")`), Auswahlen |
 | `read_range(id, from_line, to_line?, max_chars?)`, `find(id, pattern, regex?, case?, word?, max_hits?)` | Lesen, begrenzt |
+| `extract_lines(id, pattern, regex?, case?, word?, invert?)` | die Zeilen mit einem Treffer (`invert`: ohne) als neues, unbenanntes Dokument in einem eigenen Tab; die Quelle bleibt, wie sie ist; `lines: 0` = keine solche Zeile, kein Dokument |
 | `goto(id, line, column?)`, `select(id, from, to)` | Cursor und Auswahl |
 | `type_text(id, text, tempo?, cpm?, seed?, typos?, ms?, expected_revision?)` | Tippen – `tempo: human` tippt wie ein Mensch und wartet bis zum Ende |
 | `replace_selection(id, text, expected_revision?)`, `run_command(id, command)` | Bearbeiten; `command` = beliebiger Engine-Befehl, z. B. `{"type":"sortLines","options":{"unique":true}}` |

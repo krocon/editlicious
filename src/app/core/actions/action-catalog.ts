@@ -124,6 +124,10 @@ export const ACTIONS: readonly ActionDef[] = [
   G('view.indentGuides', 'Show indentation guides'),
   // status bar and extras (design 010)
   G('view.wordWrap', 'Wrap long lines'),
+  // files that grow (design 038): the app runs them (clock, new tab) – not the web component
+  G('view.follow', 'Follow the end of the file'),
+  G('find.linesWith', 'Lines with a match into a new document'),
+  G('find.linesWithout', 'Lines without a match into a new document'),
   G('view.statusBar', 'Show the status bar'),
   G('view.overview', 'Show matches in the scrollbar'),
   // colour values (design 018)

@@ -611,3 +611,211 @@ mod tests {
         println!("collect {} replacements: {:?}", r.len(), t.elapsed());
     }
 }
+
+/// The lines of `rope` with a match of `re` – or, with `invert`, those without one – as a new
+/// text (design 038 C). Every line at most once, in its order, with its own line break (`le`
+/// where a line that had none is followed by another). Works block by block like the search;
+/// `progress(bytes done, bytes in all)` now and then; `None` when cancelled.
+pub fn extract_lines(
+    rope: &Rope,
+    re: &Regex,
+    invert: bool,
+    le: &str,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(u64, u64),
+) -> Option<Rope> {
+    let total = rope.len_bytes() as u64;
+    let lines = rope.len_lines();
+    let mut out = ropey::RopeBuilder::new();
+    // the first line not looked at yet, and whether the text so far ends with a line break
+    let mut next = 0usize;
+    let mut open_line = false;
+    let emit = |out: &mut ropey::RopeBuilder, from: usize, to: usize, open_line: &mut bool| {
+        for l in from..to.min(lines) {
+            let line = rope.line(l);
+            if line.len_chars() == 0 {
+                continue; // the "line" after a final line break
+            }
+            if *open_line {
+                out.append(le);
+            }
+            for chunk in line.chunks() {
+                out.append(chunk);
+            }
+            let last = line.char(line.len_chars() - 1);
+            *open_line = last != '\n' && last != '\r';
+        }
+    };
+    let mut last_report = 0u64;
+    let done = each_match_bytes(rope, re, 0, rope.len_bytes(), Some(cancel), &mut |s, e| {
+        // a match may reach over several lines: all of them have it
+        let first = rope.byte_to_line(s);
+        let last = rope.byte_to_line(e.saturating_sub(1).max(s));
+        if invert {
+            emit(&mut out, next, first, &mut open_line);
+        } else {
+            emit(&mut out, first.max(next), last + 1, &mut open_line);
+        }
+        next = next.max(last + 1);
+        if s as u64 - last_report >= (4 << 20) {
+            last_report = s as u64;
+            progress(s as u64, total);
+        }
+        true
+    });
+    if !done {
+        return None;
+    }
+    if invert {
+        emit(&mut out, next, lines, &mut open_line);
+    }
+    progress(total, total);
+    Some(out.finish())
+}
+
+#[cfg(test)]
+mod extract_tests {
+    use super::*;
+
+    fn q(pattern: &str, regex: bool) -> Regex {
+        compile(&Query {
+            pattern: pattern.into(),
+            regex,
+            case_sensitive: true,
+            whole_word: false,
+        })
+        .unwrap()
+    }
+
+    fn extract(text: &str, re: &Regex, invert: bool) -> String {
+        let rope = Rope::from_str(text);
+        extract_lines(
+            &rope,
+            re,
+            invert,
+            "\n",
+            &AtomicBool::new(false),
+            &mut |_, _| {},
+        )
+        .unwrap()
+        .to_string()
+    }
+
+    /// The simple way: line by line.
+    fn model(text: &str, re: &Regex, invert: bool) -> String {
+        let rope = Rope::from_str(text);
+        let mut out = String::new();
+        let mut open = false;
+        for line in rope.lines() {
+            let line = line.to_string();
+            if line.is_empty() {
+                continue;
+            }
+            let body = line.trim_end_matches(['\n', '\r']);
+            if re.find_iter(body).any(|m| !m.is_empty()) != invert {
+                if open {
+                    out.push('\n');
+                }
+                out.push_str(&line);
+                open = body.len() == line.len();
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn lines_with_and_without_a_match() {
+        let log =
+            "10:00 INFO start\n10:01 ERROR disk full\n10:02 INFO ok\n10:03 ERROR again ERROR\n";
+        let error = q("ERROR", false);
+        assert_eq!(
+            extract(log, &error, false),
+            "10:01 ERROR disk full\n10:03 ERROR again ERROR\n"
+        );
+        assert_eq!(
+            extract(log, &error, true),
+            "10:00 INFO start\n10:02 INFO ok\n"
+        );
+        // nothing, everything
+        assert_eq!(extract(log, &q("nowhere", false), false), "");
+        assert_eq!(extract(log, &q("nowhere", false), true), log);
+        assert_eq!(extract(log, &q("1", false), true), "");
+        assert_eq!(extract("", &error, true), "");
+        // the last line has no break: it gets one only when another line follows it
+        assert_eq!(
+            extract("a ERROR\nb\nc ERROR", &error, false),
+            "a ERROR\nc ERROR"
+        );
+        assert_eq!(extract("a\nb ERROR\nc", &error, true), "a\nc");
+        assert_eq!(extract("x ERROR", &error, false), "x ERROR");
+        // the line breaks of the lines stay as they are
+        assert_eq!(
+            extract("a ERROR\r\nb\rc ERROR\r", &error, false),
+            "a ERROR\r\nc ERROR\r"
+        );
+        // a match over several lines takes all of them, each once
+        let over = q("start\\n.*ERROR", true);
+        assert_eq!(
+            extract(log, &over, false),
+            "10:00 INFO start\n10:01 ERROR disk full\n"
+        );
+        assert_eq!(
+            extract(log, &over, true),
+            "10:02 INFO ok\n10:03 ERROR again ERROR\n"
+        );
+    }
+
+    #[test]
+    fn like_a_loop_over_the_lines_also_across_blocks_and_it_can_be_cancelled() {
+        // more than one search block, with all three line breaks and long lines
+        let mut text = String::new();
+        let mut i = 0u32;
+        while text.len() < BLOCK + (BLOCK / 4) {
+            i += 1;
+            let level = ["INFO", "DEBUG", "ERROR", "WARN"][(i % 4) as usize];
+            let le = ["\n", "\r\n", "\n", "\r"][(i % 4) as usize];
+            text.push_str(&format!("2026-12-23 {level} request {i} ünï 😀{le}"));
+            if i.is_multiple_of(5000) {
+                text.push_str(&"x".repeat(30_000));
+                text.push_str(" ERROR at the end of a long line\n");
+            }
+        }
+        for (pattern, regex) in [
+            ("ERROR", false),
+            ("request \\d*7 ", true),
+            ("^2026.*WARN", true),
+        ] {
+            let re = q(pattern, regex);
+            for invert in [false, true] {
+                assert!(
+                    extract(&text, &re, invert) == model(&text, &re, invert),
+                    "{pattern} invert={invert}"
+                );
+            }
+        }
+        // progress ends at the whole, a cancelled run gives nothing
+        let rope = Rope::from_str(&text);
+        let mut seen = (0, 0);
+        let re = q("ERROR", false);
+        extract_lines(
+            &rope,
+            &re,
+            false,
+            "\n",
+            &AtomicBool::new(false),
+            &mut |a, b| seen = (a, b),
+        );
+        assert_eq!(seen, (text.len() as u64, text.len() as u64));
+        assert!(
+            extract_lines(
+                &rope,
+                &re,
+                false,
+                "\n",
+                &AtomicBool::new(true),
+                &mut |_, _| {}
+            )
+            .is_none()
+        );
+    }
+}

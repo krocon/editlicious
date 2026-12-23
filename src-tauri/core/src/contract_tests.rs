@@ -133,6 +133,7 @@ fn frame() -> Frame {
             }],
         }),
         read_only: true,
+        follow: true,
         snippet: true,
         decos: vec![DecoInfo {
             owner: "lint".into(),

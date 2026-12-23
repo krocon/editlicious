@@ -212,6 +212,12 @@ pub enum Command {
     SetReadOnly {
         read_only: bool,
     },
+    /// Follow the end of the file (design 038 B): the session is read-only while it follows,
+    /// the caret goes to the end; what is appended on disk comes in with
+    /// `Session::refresh_from_disk`.
+    SetFollow {
+        follow: bool,
+    },
     /// Inserts a snippet with placeholders (design 030): `$1`, `${2:default}`, `$0`, `$NAME` …
     /// in place of `from..to` (default: the primary selection) as one undo step; Tab and
     /// Shift+Tab then go from placeholder to placeholder.
@@ -357,6 +363,7 @@ impl Command {
                 | Command::Copy
                 | Command::CopyResult
                 | Command::SetReadOnly { .. }
+                | Command::SetFollow { .. }
                 | Command::SetLineComment { .. }
                 | Command::SetDecorations { .. }
                 | Command::ClearDecorations { .. }
@@ -556,6 +563,8 @@ pub struct Frame {
     pub completion: Option<Completion>,
     /// The session refuses edits (design 025 E1).
     pub read_only: bool,
+    /// The session follows the end of its file (design 038 B).
+    pub follow: bool,
     /// A snippet is being filled in: Tab goes to the next placeholder, Escape ends it (030).
     pub snippet: bool,
     /// The markers of the page in view (design 029); the lines point into this list.

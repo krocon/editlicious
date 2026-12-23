@@ -22,6 +22,8 @@ gebaut mit [Tauri 2](https://tauri.app), Angular 22 (zoneless, Signals) und Rust
 - **Ablenkungsfrei** – Menü, Tabs und Statusleiste blenden sich aus; alles ist per Tastenkürzel und Befehlspalette
   erreichbar.
 - **Deine Kodierungen, deine Zeilenenden** – beim Laden erkannt, beim Speichern erhalten; Speichern ist atomar.
+- **Logs, in die noch geschrieben wird** – das neue Ende einer Datei kommt, ohne sie neu zu lesen; „Dem Dateiende
+  folgen“ zeigt neue Zeilen, sobald sie da sind; die Zeilen mit Treffern wandern in ein neues Dokument.
 - **Suchen und Ersetzen** mit regulären Ausdrücken, Markierung für jeden Treffer neben der Scrollleiste, Gehe zu Zeile.
 - **Mehrere Cursor und Spaltenauswahl**, Zeilen sortieren, Groß-/Kleinschreibung ändern, Zeilen verschieben,
   duplizieren und verbinden, Zeilenkommentare umschalten.

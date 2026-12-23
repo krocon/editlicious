@@ -15,6 +15,8 @@ import { WorkspaceApi } from './core/workspace/workspace-api';
 import { FakeWorkspaceApi } from '../testing/fake-workspace-api';
 import { OS } from './core/actions/platform';
 import { ActionService } from './core/actions/action.service';
+import { DocumentsStore } from './features/documents/documents.store';
+import { FindStore } from './features/find/find.store';
 
 function setup(desktop: boolean, paths: string[] = []): FakeEditorApi {
   const api = new FakeEditorApi();
@@ -136,5 +138,73 @@ describe('App', () => {
     (el.querySelectorAll('[role="option"]')[2] as HTMLElement).click();
     await new Promise((r) => setTimeout(r));
     expect(api.sent('setLanguage')).toEqual([{ type: 'setLanguage', name: 'Rust' }]);
+  });
+
+  describe('files that grow (design 038)', () => {
+    // the action asks the engine, then the view draws again: a few turns of the loop
+    const rest = async (fixture: { whenStable(): Promise<unknown> }) => {
+      for (let i = 0; i < 4; i++) {
+        await new Promise((r) => setTimeout(r));
+        await fixture.whenStable();
+      }
+    };
+
+    it('"Follow the end of the file" turns following on and off; the status bar says it', async () => {
+      const api = setup(true, ['/l/app.log']);
+      const fixture = TestBed.createComponent(App);
+      await rest(fixture);
+      await rest(fixture);
+      const actions = TestBed.inject(ActionService);
+      const el = fixture.nativeElement as HTMLElement;
+      expect(actions.checked('view.follow')).toBe(false);
+      expect(el.querySelector('app-status-bar .follow')).toBeNull();
+      actions.run('view.follow');
+      await rest(fixture);
+      expect(api.sent('setFollow')).toEqual([{ type: 'setFollow', follow: true }]);
+      expect(actions.checked('view.follow')).toBe(true);
+      expect(el.querySelector('app-status-bar .follow')?.textContent).toBe('FOLLOW');
+      actions.run('view.follow');
+      await rest(fixture);
+      expect(api.sent('setFollow').at(-1)).toEqual({ type: 'setFollow', follow: false });
+      expect(actions.checked('view.follow')).toBe(false);
+      expect(el.querySelector('app-status-bar .follow')).toBeNull();
+    });
+
+    it('does not follow a document without a file, nor one with unsaved changes', async () => {
+      const api = setup(true);
+      const fixture = TestBed.createComponent(App);
+      await rest(fixture);
+      await rest(fixture);
+      const actions = TestBed.inject(ActionService);
+      // the empty document of the start has no file
+      expect(actions.enabled('view.follow')).toBe(false);
+      const store = TestBed.inject(DocumentsStore);
+      await store.openPaths(['/l/app.log']);
+      await rest(fixture);
+      expect(actions.enabled('view.follow')).toBe(true);
+      const id = store.activeId()!;
+      api.infos.set(id, { ...store.active()!.info, dirty: true });
+      // any command brings the frame that says "changed"
+      actions.run('edit.selectAll');
+      await rest(fixture);
+      actions.run('view.follow');
+      await rest(fixture);
+      expect(api.sent('setFollow')).toEqual([]);
+      expect(store.message()).toContain('unsaved changes');
+    });
+
+    it('the two actions of the search menu pull lines into a new document', async () => {
+      const api = setup(true, ['/l/app.log']);
+      const fixture = TestBed.createComponent(App);
+      await rest(fixture);
+      await rest(fixture);
+      TestBed.inject(FindStore).pattern.set('ERROR');
+      const actions = TestBed.inject(ActionService);
+      actions.run('find.linesWith');
+      await rest(fixture);
+      actions.run('find.linesWithout');
+      await rest(fixture);
+      expect(api.extracted.map((x) => x.invert)).toEqual([false, true]);
+    });
   });
 });

@@ -25,6 +25,7 @@ pub mod config_file;
 mod contract_tests;
 pub use ed_core::{document, editor, error, highlight, search};
 pub mod export;
+pub mod follow;
 pub mod fs_atomic;
 pub mod keymap_file;
 pub mod mcp;
@@ -134,6 +135,8 @@ pub fn run() {
             commands::export_video,
             commands::cancel_export,
             commands::file_names,
+            commands::refresh_document,
+            commands::extract_lines,
             commands::mcp_set_pending,
             commands::recovery_configure,
             commands::recovery_flush,

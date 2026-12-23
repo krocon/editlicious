@@ -111,6 +111,7 @@ export const COMMANDS: { [K in Command['type']]: CommandOf<K> } = {
   evaluate: { type: 'evaluate' },
   copyResult: { type: 'copyResult' },
   setReadOnly: { type: 'setReadOnly', readOnly: true },
+  setFollow: { type: 'setFollow', follow: true },
   setDecorations: { type: 'setDecorations', owner: 'lint', items: [deco] },
   clearDecorations: { type: 'clearDecorations', owner: 'lint' },
   decorationStep: { type: 'decorationStep', backwards: true, owner: 'lint' },

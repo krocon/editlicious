@@ -128,6 +128,9 @@ export function buildMenuModel(os: Os, input: MenuInputs): TopMenuNode[] {
     a('find.next'),
     a('find.prev'),
     a('goto.line'),
+    sep,
+    a('find.linesWith'),
+    a('find.linesWithout'),
   ];
   const switchTo = input.open
     .slice(0, MAX_SWITCH_ACTIONS)
@@ -165,6 +168,8 @@ export function buildMenuModel(os: Os, input: MenuInputs): TopMenuNode[] {
     a('view.overview'),
     a('view.colorSwatches'),
     a('view.statusBar'),
+    sep,
+    a('view.follow'),
     sep,
     a('file.next'),
     a('file.prev'),

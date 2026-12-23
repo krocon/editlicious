@@ -76,6 +76,7 @@ export const FRAME = {
     }
   ],
   "firstLine": 3,
+  "follow": true,
   "hint": {
     "cell": 9,
     "expr": "255/8",
@@ -236,6 +237,7 @@ export const FRAME_BARE = {
     }
   ],
   "firstLine": 3,
+  "follow": true,
   "hint": {
     "cell": 0,
     "expr": "1/0",

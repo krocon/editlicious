@@ -8,6 +8,7 @@ pub mod meta;
 pub mod model;
 pub mod registry;
 pub mod save;
+pub mod tail;
 
 #[cfg(test)]
 mod journal_tests;
@@ -15,6 +16,8 @@ mod journal_tests;
 mod load_tests;
 #[cfg(test)]
 mod save_tests;
+#[cfg(test)]
+mod tail_tests;
 #[cfg(test)]
 mod tests;
 
@@ -70,6 +73,9 @@ pub struct Document {
     /// What was done to the text since [`Document::take_journal`] – kept only while recovery
     /// after a crash is on (design 036).
     journal: Option<journal::Pending>,
+    /// How often each line ending occurs – known as long as the text is what was loaded (and
+    /// appended, design 038); the first edit forgets it.
+    break_stats: Option<load::LineEndingStats>,
 }
 
 /// One change of the text for those who keep positions (design 030 E2).
@@ -104,6 +110,7 @@ impl Document {
             changed_from: None,
             edits: None,
             journal: None,
+            break_stats: Some(Default::default()),
         }
     }
 
@@ -114,6 +121,7 @@ impl Document {
         let stats = counter.finish();
         let mut d = Self::new_empty(stats.dominant().unwrap_or(LineEnding::Lf));
         d.mixed_line_endings = stats.mixed();
+        d.break_stats = Some(stats);
         d.rope = Rope::from_str(text);
         d
     }
@@ -125,6 +133,7 @@ impl Document {
         d.encoding = l.encoding;
         d.bom = l.bom;
         d.mixed_line_endings = l.stats.mixed();
+        d.break_stats = Some(l.stats);
         d.decode_errors = l.decode_errors;
         d.inexact = l.inexact;
         d.file_size = l.file_size;
@@ -236,6 +245,7 @@ impl Document {
     /// The text of a recovered document (a snapshot from a journal) – see
     /// [`Document::mark_restored`].
     pub fn restore_text(&mut self, rope: Rope) {
+        self.break_stats = None;
         self.rope = rope;
         self.revision += 1;
         self.changed_from = Some(0);
@@ -586,6 +596,7 @@ impl Document {
 
     /// Rebuilds the text with break `i` written as `kind(i)`; lines and columns stay.
     fn rewrite_breaks(&mut self, kind: impl Fn(usize) -> LineEnding) {
+        self.break_stats = None;
         if let Some(log) = self.edits.as_mut() {
             log.push(EditBatch::Rewrite(self.rope.clone()));
         }
@@ -690,6 +701,7 @@ impl Document {
     /// Applies sorted, non-overlapping changes; returns the inverse changes (ascending, in the
     /// coordinates after the edit).
     fn apply_raw(&mut self, changes: &[RawChange]) -> Vec<RawChange> {
+        self.break_stats = None;
         if let Some(first) = changes.iter().map(|c| c.from).min() {
             let line = self.rope.char_to_line(first.min(self.rope.len_chars()));
             self.changed_from = Some(self.changed_from.map_or(line, |l| l.min(line)));

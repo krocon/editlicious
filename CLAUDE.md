@@ -15,6 +15,9 @@
 
 - Prompt-Liste und Status: `prompts/README.md`; Auftrag: `prompts/000-start.md`; Regeln: `prompts/000-arbeitsweise.md`.
 - 026–030 sind die Erweiterungen der Web Component für Schema Commander (dort `prompts/editlicious/` E1–E5).
+- Wachsende Dateien (038): `refresh_document` statt `disk_state` beim Fensterfokus; „folgen“ hält die Engine
+  (`SetFollow`, `Frame.follow`, schreibgeschützt), die Uhr läuft in Rust (`follow.rs`, Ereignis `file-refreshed`) –
+  **keine Timer in der WebView für etwas, das auch bei verdecktem Fenster laufen muss** (macOS drosselt sie).
 - 032–041 stammen aus der Durchsicht vom 23.12.2026: belegte Fehler, Datensicherheit, große Dateien,
   Barrierefreiheit, Tests, Pipeline – in dieser Reihenfolge abarbeiten (Stand je Prompt: `prompts/README.md`).
 - Erledigte Prompts samt Design-Dokument liegen in `prompts/done/`; Kürzel wie „002 E4“ in Code und Doku verweisen auf
@@ -65,7 +68,8 @@ src/                          Angular 22 (zoneless, Signals, OnPush, Standalone)
   app/features/editor/        EditorView (zeichnet Frames, Scrollleisten, Maus, IME-Textfeld, registriert die
                               Editor-Aktionen)
   app/features/documents/     DocumentsStore (offene Dateien, Öffnen/Speichern/Schließen, Sitzung, Änderungen von
-                              außen, Beenden, Angebot nach einem Absturz – 036), TabBar. Ein Tab ist `LoadedDoc`
+                              außen, Beenden, Angebot nach einem Absturz – 036; „Dem Dateiende folgen“ und
+                              Zeilen in ein neues Dokument – 038), TabBar. Ein Tab ist `LoadedDoc`
                               oder `PendingDoc` (Datei der Sitzung, noch nicht geladen – 037): vor `d.info` immer
                               `d.loaded` fragen oder `docName`/`docPath`/`docDirty` nehmen; `activeId` zeigt nur
                               auf geladene
@@ -103,6 +107,7 @@ src-tauri/                    Rust (Tauri 2), Crate `editlicious`, Lib `ed_lib`
   src/settings.rs             settings.json (Einstellungen, nachsichtig laden, Werte begrenzen)
   src/user_words.rs           eigene Wortlisten words/*.txt für die Vervollständigung (023)
   src/export.rs               „Als Video exportieren …“ (Thread, Fortschritt, Abbruch)
+  src/follow.rs               Uhr von „Dem Dateiende folgen“ (038): je Sekunde ein Blick auf jede Sitzung, die folgt
   src/mcp.rs                  KI-Steuerung: Brücken-Server (127.0.0.1 + Token) und Werkzeuge auf den Sitzungen
   src/playback.rs             Aufnahmen/Skripte lesen und speichern, Wiedergabe-Thread (Frames über Channel)
   src/model.rs                DTOs der App (serde camelCase); `document`, `error` kommen aus ed-core
@@ -111,13 +116,15 @@ src-tauri/                    Rust (Tauri 2), Crate `editlicious`, Lib `ed_lib`
     src/contract.rs           Hilfen der Vertragstests Rust ↔ TypeScript (035); contract_tests.rs, random_tests.rs
                               und measure.rs sind Tests (`cfg(test)`)
     src/document/             journal (Journal ungespeicherter Änderungen: Format, Schreiben, Dokument daraus
-                              neu bauen – 036),
+                              neu bauen – 036), tail (das neue Ende einer gewachsenen Datei anhängen, ohne sie
+                              neu zu lesen – 038),
                               Rope, load (Encoding/BOM/Zeilenenden, UTF-16 ohne BOM, NUL-Bytes, Raten an der
                               ersten Nicht-UTF-8-Stelle – 032), save (atomar, kurzer Temp-Name, bei Hardlinks an
                               Ort und Stelle – 033), meta (was an einer Datei hängt: Attribute, ACL, Erstelldatum,
                               `ReplaceFileW`; je Plattform hinter `cfg`), history (Undo), registry, model
     src/highlight.rs          Syntax-Hervorhebung (syntect, Checkpoints, Hintergrund-Aufholen, Stilklassen)
-    src/search.rs             Suchen/Ersetzen in Zeilenblöcken (regex), Zählen auf Schnappschuss
+    src/search.rs             Suchen/Ersetzen in Zeilenblöcken (regex), Zählen auf Schnappschuss, Zeilen mit/ohne
+                              Treffer als neuer Text (038)
     src/editor/               Sitzung (Cursor, Befehle, Scroll, Frames), layout (Zellen, Grapheme), words,
                               ops (Sortieren, Groß/klein, Zeilen, Blockauswahl, mehrere Cursor, Marker),
                               recording (*.edrec.jsonl), script (*.edscript), playback (Zeitachse, Tempo),
@@ -179,8 +186,9 @@ site/                         Werbe-Webseite (index.html, funktioniert ohne JS; 
   hängt (Eigentümer, erweiterte Attribute, ACL, Erstelldatum, Hardlinks), bleibt ebenfalls – Tabelle je
   Betriebssystem in `docs/architecture.md` („What saving keeps“); wer das Speichern ändert, hält sie aktuell.
 - **Wiederherstellung (036)**: Der Text ändert sich nur in `Document::apply_raw` und `rewrite_breaks` – wer einen
-  dritten Weg baut, muss ihn auch ins Journal schreiben (`journal::Record`), sonst passt das Journal nicht mehr zum
-  Text (die Zufallstests `random_journals_*` merken es). Die Sicherungen enthalten Text des Nutzers: nie loggen,
+  weiteren Weg baut, muss ihn auch ins Journal schreiben (`journal::Record`), sonst passt das Journal nicht mehr zum
+  Text (die Zufallstests `random_journals_*` merken es). Einzige Ausnahme: `refresh_from_disk` (038) hängt das neue
+  Ende einer gewachsenen Datei an – nur bei unverändertem Dokument, dann ist die Datei selbst die Basis. Die Sicherungen enthalten Text des Nutzers: nie loggen,
   nie über IPC, nur im Ordner `recovery`.
 - **Sicherheit**: keine Tauri-Plugins mit breitem Dateisystem- oder Shell-Zugriff für die WebView; Dialoge nur über
   die Rust-API; CSP strikt (`style-src 'unsafe-inline'` wegen Angulars Laufzeit-Styles). Dateiinhalte nie loggen.

@@ -40,7 +40,9 @@
 | `editor_command(id, cmd) -> Frame` | **Cada** acción del editor (mover, escribir, ratón, scroll, deshacer, portapapeles); respuesta = frame a dibujar | 003 |
 | `save_document(id, req)` | Guardar de forma atómica, Guardar como, con codificación; conserva lo que acompaña al archivo (véase «Qué conserva el guardado») | 002/033 |
 | `startup_paths` | Archivos recibidos por línea de comandos | 003 |
-| `reload_document(id, encoding?, onlyIfClean?, asText?)` / `disk_state(id)` | Detectar cambios externos y recargar – tal como se abrió el archivo | 004/032 |
+| `reload_document(id, encoding?, onlyIfClean?, asText?, loadId, onEvent)` / `disk_state(id)` | Detectar cambios externos y recargar – tal como se abrió el archivo, con progreso y `cancel_load` como al abrir | 004/032/038 |
+| `refresh_document(id) -> { kind, info }` | Mirar el archivo: `unchanged` (un `stat`), `appended` (solo ha crecido – su nuevo final ya está en el documento, no es una edición), `rewritten` (leerlo entero, o preguntar), `missing`. El reloj de «Seguir el final del archivo» envía la misma respuesta como evento `file-refreshed` | 038 |
+| `extract_lines(id, query, invert, loadId, onEvent) -> DocInfo?` | Las líneas con una coincidencia (o sin ella) como documento nuevo sin nombre; sobre una instantánea, progreso por el canal, `cancel_load`; `null` = ninguna línea | 038 |
 | `pick_open_files(near)` / `pick_save_path(name, near)` | Diálogos nativos de archivo (solo API Rust) | 004 |
 | `open_path_start(near)` / `resolve_open_path(input, near)` / `complete_open_path(input, near)` | «Abrir ruta…»: carpeta inicial, comprobar ruta escrita (`~`, comillas, `file://`, relativa), entradas del directorio para completar (`path_input.rs`) | 024 |
 | `read_clipboard_text()` / `write_clipboard_text(text)` | Portapapeles para campos pequeños (búsqueda, «Abrir ruta…»), porque el menú nativo de macOS intercepta ⌘C/⌘X/⌘V antes de la WebView; máximo 1 MiB | 024 |
@@ -83,6 +85,41 @@
 | `@angular/*`, `@tauri-apps/api`, `rxjs`, `tslib` | Frontend | 001 |
 | `playwright` 1.66.1 (dev, Apache-2.0, versión fija) | Maneja el componente web en Chromium, Firefox y WebKit (`scripts/embed-e2e.mjs`): las reglas de origen de un worker y una CSP no se pueden probar en jsdom. La versión fija es la clave de la caché de navegadores en CI; los navegadores se descargan aparte | 034 |
 | `@angular/elements` (MIT, misma versión que Angular) | Convierte el componente del editor en Custom Element `<editlicious-editor>` (atributos ↔ inputs, eventos); solo en el bundle `pnpm build:element`, no en la app | 025 |
+
+## Archivos que crecen (038)
+
+Un registro en el que aún se escribe. **El nuevo final sin volver a leer el archivo:** `Document::refresh_from_disk`
+(`document/tail.rs`, comando `refresh_document`) mira el tamaño y la fecha de modificación – un `stat` cuando no ha
+pasado nada – y añade lo nuevo cuando es seguro: el documento no tiene cambios, el archivo es más largo, la
+codificación puede empezar en un límite de carácter (UTF-8, UTF-16, las de un byte, Shift_JIS, EUC-JP, EUC-KR, GBK,
+gb18030, Big5), el texto se vuelve a escribir con los mismos bytes, y los primeros 4096 caracteres y los 4096
+anteriores al final antiguo siguen en el archivo. Un carácter que solo está a medias al final del archivo espera a
+la siguiente mirada (sin caracteres de sustitución de un archivo que se está escribiendo); CR en el final antiguo más
+LF en el nuevo comienzo cuentan como un CRLF. No es una edición: sin paso de deshacer, sin «modificado», nada para el
+diario de recuperación. Todo lo demás es `rewritten` – el archivo se lee entero (`reload_document`, ahora con
+progreso y cancelación), o se pregunta cuando el documento tiene cambios. El foco de la ventana usa esto en lugar de
+`disk_state`.
+
+**Seguir el final del archivo** (`view.follow`): el motor guarda el estado (`SetFollow`, `Frame.follow`; la sesión es
+de solo lectura, la vista y el cursor se quedan al final mientras estén allí – desplazarse hacia arriba detiene la
+vista), el reloj corre en Rust (`follow.rs`: una vez por segundo una mirada a cada sesión que sigue, evento
+`file-refreshed` para la interfaz) – no como temporizador de la WebView, que el sistema frena hasta un tic cada
+muchos segundos en cuanto la ventana queda tapada. Un archivo rotado
+se lee entero y se sigue de nuevo; uno desaparecido se avisa una vez y se sigue buscando. No va en `session.json`.
+
+**Líneas a un documento nuevo** (`find.linesWith`, `find.linesWithout`; MCP `extract_lines`): sobre una instantánea,
+bloque a bloque como la búsqueda, con progreso y cancelación; el resultado es un documento sin nombre con la
+codificación, el fin de línea y el lenguaje de su origen. El componente web no tiene ninguna de las tres acciones.
+
+Medido (`measure_038`, compilación release, 1 GB / 10 M de líneas): el nuevo final tras añadir 1 KB 0,6 ms con 9 KB
+leídos del disco (todo el archivo de nuevo: 0,5 s y el doble de memoria un momento) · una mirada a un archivo sin
+cambios < 0,05 ms · 60 × 1 MB añadidos mientras sigue: como mucho 5,8 ms por mirada y fotograma · líneas con
+coincidencia (1 de 1000) a un documento nuevo 0,1 s, las demás 2,7 s. En la aplicación (compilación debug, `node
+scripts/app-e2e.mjs measure-follow 10`): un registro que recibe 1 MB por segundo, seguido durante diez minutos con la ventana tapada por otras:
+líneas nuevas en el documento tras 0,8 s (mediana), como mucho 4,4 s; memoria 122 → 850 MB para 600 MB de texto;
+94 % de un núcleo en la compilación debug, casi todo el coloreado de sintaxis poniéndose al día – el motor en
+release lo hace a 127 000 líneas de registro por segundo (en torno a una décima de núcleo a este ritmo; no medido en
+una aplicación release).
 
 ## Restaurar una sesión sin cargarlo todo (037)
 

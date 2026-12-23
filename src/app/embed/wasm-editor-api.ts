@@ -9,6 +9,7 @@ import {
   MatchCount,
   Pos,
   Query,
+  Refresh,
   Sel,
 } from '../core/editor/editor.models';
 import { FsError } from '../core/errors/fs-error';
@@ -193,6 +194,19 @@ export class WasmEditorApi extends EmbedEngineApi {
 
   diskState(): Promise<DiskState> {
     return unsupported('diskState');
+  }
+
+  // one document per element, no files: nothing to refresh or to extract into (design 038)
+  refresh(): Promise<Refresh> {
+    return unsupported('refresh');
+  }
+
+  onRefreshed(): Promise<() => void> {
+    return Promise.resolve(() => undefined);
+  }
+
+  extractLines(): Loading<DocInfo | null> {
+    return { loadId: 0, done: unsupported('extractLines') };
   }
 
   async countMatches(id: number, query: Query): Promise<MatchCount> {

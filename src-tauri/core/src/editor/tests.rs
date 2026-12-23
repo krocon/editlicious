@@ -3397,3 +3397,126 @@ fn change_case_with_two_carets_in_one_word() {
     run(&mut s, Command::Undo);
     assert_eq!(text(&s), "hello world");
 }
+
+// ---------------------------------------------------------------- 038: growing files
+
+fn log_session(dir: &tempfile::TempDir, lines: usize) -> (std::path::PathBuf, Session) {
+    let p = dir.path().join("app.log");
+    let text: String = (0..lines).map(|i| format!("line {i}\n")).collect();
+    std::fs::write(&p, text).unwrap();
+    let l = crate::document::load::load_file(
+        &p,
+        &std::sync::atomic::AtomicBool::new(false),
+        &mut |_, _| {},
+    )
+    .unwrap();
+    let mut s = Session::new(Document::from_loaded(l, &p), 1);
+    run(
+        &mut s,
+        Command::Resize {
+            lines: 10.0,
+            cols: 40.0,
+        },
+    );
+    (p, s)
+}
+
+fn append_to(p: &std::path::Path, text: &str) {
+    use std::io::Write;
+    std::thread::sleep(std::time::Duration::from_millis(15));
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(p)
+        .unwrap()
+        .write_all(text.as_bytes())
+        .unwrap();
+}
+
+/// Design 038 B: following a file – read-only, the view stays at the end while it is there.
+#[test]
+fn following_keeps_the_view_at_the_end_until_the_user_scrolls_up() {
+    use crate::document::tail::Tail;
+    let never = std::sync::atomic::AtomicBool::new(false);
+    let dir = tempfile::tempdir().unwrap();
+    let (p, mut s) = log_session(&dir, 100);
+    let f = run(&mut s, Command::SetFollow { follow: true });
+    assert!(f.follow && f.read_only);
+    // the caret and the view went to the end
+    assert_eq!(f.caret_line, 100);
+    assert!(f.top >= 90.0, "{}", f.top);
+    // typing is refused while following
+    let e = s
+        .run(
+            Command::Type { text: "x".into() },
+            &mut MemoryClipboard::default(),
+        )
+        .unwrap_err();
+    assert_eq!(e.code, crate::error::FsErrorCode::ReadOnly);
+
+    append_to(&p, "new 1\nnew 2\nnew 3\n");
+    assert!(matches!(
+        s.refresh_from_disk(&never).unwrap(),
+        Tail::Appended { .. }
+    ));
+    let f = run(&mut s, Command::Frame);
+    assert_eq!(f.info.line_count, 104);
+    assert!(!f.info.dirty);
+    assert_eq!(f.caret_line, 103);
+    assert!(
+        f.lines.iter().any(|l| l.line == 102),
+        "the new lines are in view"
+    );
+
+    // scrolled up: what is appended does not move the view
+    run(
+        &mut s,
+        Command::ScrollTo {
+            top: Some(20.0),
+            left: None,
+        },
+    );
+    append_to(&p, "new 4\n");
+    s.refresh_from_disk(&never).unwrap();
+    let f = run(&mut s, Command::Frame);
+    assert_eq!(f.top, 20.0);
+    assert_eq!(f.info.line_count, 105);
+    // back at the end: it follows again
+    run(
+        &mut s,
+        Command::ScrollTo {
+            top: Some(1e9),
+            left: None,
+        },
+    );
+    append_to(&p, "new 5\n");
+    s.refresh_from_disk(&never).unwrap();
+    let f = run(&mut s, Command::Frame);
+    assert!(f.lines.iter().any(|l| l.line == 105));
+
+    // the action again ends both
+    let f = run(&mut s, Command::SetFollow { follow: false });
+    assert!(!f.follow && !f.read_only);
+    run(&mut s, Command::Type { text: "x".into() });
+    // … and a changed document is not appended to
+    append_to(&p, "new 6\n");
+    assert_eq!(s.refresh_from_disk(&never).unwrap(), Tail::Rewritten);
+}
+
+/// A reload from disk (rotation) keeps the session following.
+#[test]
+fn following_survives_a_reload() {
+    let dir = tempfile::tempdir().unwrap();
+    let (p, mut s) = log_session(&dir, 5);
+    run(&mut s, Command::SetFollow { follow: true });
+    std::fs::write(&p, "rotated\n").unwrap();
+    let l = crate::document::load::load_file(
+        &p,
+        &std::sync::atomic::AtomicBool::new(false),
+        &mut |_, _| {},
+    )
+    .unwrap();
+    s.replace_document(Document::from_loaded(l, &p));
+    let f = run(&mut s, Command::Frame);
+    assert!(f.follow && f.read_only && s.following());
+    assert_eq!(f.info.line_count, 2);
+}

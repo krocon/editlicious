@@ -59,6 +59,16 @@ export interface OpenHow {
   asText?: boolean;
 }
 
+/**
+ * What a look at the file of a document found (Rust `Refresh`, design 038 A): nothing; the
+ * file grew and its new end is in the document now (not an edit); it changed in another way –
+ * reload it, or ask when the document is changed; or it is gone.
+ */
+export interface Refresh {
+  kind: 'unchanged' | 'appended' | 'rewritten' | 'missing';
+  info: DocInfo;
+}
+
 export interface SaveRequest {
   path?: string;
   encoding?: string;
@@ -168,6 +178,8 @@ export type Command =
   | { type: 'copyResult' }
   /** Read-only (design 025 E1): edits fail with `read_only`. */
   | { type: 'setReadOnly'; readOnly: boolean }
+  /** Follow the end of the file (design 038 B): read-only while it follows, caret at the end. */
+  | { type: 'setFollow'; follow: boolean }
   /** Markers of the page (design 029): replace an owner's, remove them, step through them. */
   | { type: 'setDecorations'; owner: string; items: DecoSpec[] }
   | { type: 'clearDecorations'; owner?: string | null }
@@ -398,6 +410,8 @@ export interface Frame {
   completion: Completion | null;
   /** The session refuses edits (design 025 E1). */
   readOnly: boolean;
+  /** The session follows the end of its file (design 038 B). */
+  follow: boolean;
   /** A snippet is being filled in: Tab → next placeholder, Escape ends it (design 030). */
   snippet: boolean;
   /** The markers of the page in view (design 029). */

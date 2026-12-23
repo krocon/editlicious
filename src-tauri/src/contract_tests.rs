@@ -5,6 +5,7 @@
 use crate::commands::{FileName, McpInfo, file_name_of};
 use crate::config_file::{ConfigWarning, Loaded};
 use crate::export::{ExportEvent, ExportOptions};
+use crate::follow::Refresh;
 use crate::mcp::payload;
 use crate::model::AppInfo;
 use crate::path_input::{PathCompletion, PathEntry};
@@ -221,6 +222,17 @@ fn contract_examples_of_the_app_are_up_to_date() {
             ],
         ),
         Sample::new(
+            "REFRESHES",
+            "Refresh[]",
+            ["unchanged", "appended", "rewritten", "missing"]
+                .into_iter()
+                .map(|kind| Refresh {
+                    kind,
+                    info: info.clone(),
+                })
+                .collect::<Vec<_>>(),
+        ),
+        Sample::new(
             "RECOVERY_ITEMS",
             "RecoveryItem[]",
             ["ready", "detached", "baseChanged", "damaged"]
@@ -256,6 +268,7 @@ fn contract_examples_of_the_app_are_up_to_date() {
         "the contract tests of the app (src-tauri/src/contract_tests.rs)",
         &[
             ("../../app/core/about/about.models", &["AppInfo"]),
+            ("../../app/core/editor/editor.models", &["Refresh"]),
             ("../../app/core/mcp/mcp-api", &["McpEvent", "McpInfo"]),
             (
                 "../../app/core/recording/recording.models",

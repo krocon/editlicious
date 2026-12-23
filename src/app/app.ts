@@ -237,6 +237,20 @@ export class App {
         run: () => st.update({ wordWrap: !st.settings().wordWrap }),
         checked: () => st.settings().wordWrap,
       },
+      // files that grow (design 038)
+      'view.follow': {
+        run: () => after(s.toggleFollow()),
+        checked: () => s.following().has(s.activeId() ?? -1),
+        enabled: () => !!s.active()?.info.path,
+      },
+      'find.linesWith': {
+        run: () => after(s.extractLines(false)),
+        enabled: () => s.active() !== null,
+      },
+      'find.linesWithout': {
+        run: () => after(s.extractLines(true)),
+        enabled: () => s.active() !== null,
+      },
       'view.statusBar': {
         run: () => c.statusBar.update((v) => !v),
         checked: () => c.statusBar(),

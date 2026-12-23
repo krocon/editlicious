@@ -3,11 +3,13 @@ import { FakeSettingsApi } from '../../../testing/fake-settings-api';
 import { TestBed } from '@angular/core/testing';
 import { EditorApi } from '../../core/editor/editor-api';
 import { WorkspaceApi } from '../../core/workspace/workspace-api';
+import { Refresh } from '../../core/editor/editor.models';
 import { RecoveryItem } from '../../core/workspace/workspace.models';
 import { AskService } from '../../shared/ask/ask.service';
 import { PickService } from '../../shared/pick/pick.service';
 import { docInfo, FakeEditorApi, textFrame } from '../../../testing/fake-editor-api';
 import { FakeWorkspaceApi } from '../../../testing/fake-workspace-api';
+import { FindStore } from '../find/find.store';
 import { SettingsStore } from '../settings/settings.store';
 import { docDirty, docName, docPath, DocumentsStore, LoadedDoc } from './documents.store';
 
@@ -732,6 +734,7 @@ describe('DocumentsStore', () => {
     });
 
     it('says that a file holds NUL bytes', async () => {
+      // (the tests of growing files follow below)
       const { store, api, asked } = setup();
       await store.start();
       api.withNul.add('/l/app.log');
@@ -739,6 +742,210 @@ describe('DocumentsStore', () => {
       expect(asked).toEqual([]);
       expect(store.message()).toContain('NUL');
       expect(store.active()?.info.path).toBe('/l/app.log');
+    });
+  });
+
+  describe('files that grow (design 038)', () => {
+    afterEach(() => vi.useRealTimers());
+
+    /** One open, unchanged file; `follow` as the frame of its view says it. */
+    async function one(path = '/l/app.log') {
+      const s = setup();
+      await s.store.start();
+      await s.store.openPaths([path]);
+      const id = s.store.activeId()!;
+      const info = () => (s.store.docs().find((d) => d.id === id) as LoadedDoc).info;
+      const follow = (on: boolean) =>
+        s.store.onFrame(textFrame(['x'], { info: info(), follow: on }));
+      return { ...s, id, info, follow };
+    }
+
+    it('takes the new end of a file that grew, without reading the file again', async () => {
+      const { store, api, id, info } = await one();
+      api.refreshKinds.set(id, 'appended');
+      api.infos.set(id, { ...info(), lineCount: 9 });
+      await store.checkDisk();
+      expect(api.reloads).toEqual([]);
+      expect(store.active()?.info.lineCount).toBe(9);
+      // the view asks for a fresh frame
+      expect(store.reloaded()).toBe(1);
+      expect(store.message()).toContain('app.log');
+    });
+
+    it('reads a rewritten file whole, with its progress', async () => {
+      const { store, api, id } = await one();
+      api.refreshKinds.set(id, 'rewritten');
+      await store.checkDisk();
+      expect(api.reloads).toEqual([id]);
+      expect(api.reloadsWithProgress).toBe(1);
+      expect(store.loading()).toBeNull();
+    });
+
+    /** What the engine's clock sends for a document that follows. */
+    const tick = async (api: FakeEditorApi, id: number, kind: Refresh['kind']) => {
+      api.refreshed!({ kind, info: api.infos.get(id) ?? docInfo({ id }) });
+      await settle();
+    };
+
+    it('knows from the frames which documents follow – the clock is the engine’s', async () => {
+      const { store, api, id, follow } = await one();
+      expect(api.refreshed).not.toBeNull();
+      follow(true);
+      expect(store.following().has(id)).toBe(true);
+      // no timer of its own: a covered window would let it stand still
+      vi.useFakeTimers();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(api.refreshes).toEqual([]);
+      follow(false);
+      expect(store.following().size).toBe(0);
+    });
+
+    it('shows what was appended while it follows, without announcing every line', async () => {
+      const { store, api, id, info, follow } = await one();
+      follow(true);
+      store.message.set('');
+      api.infos.set(id, { ...info(), lineCount: 5 });
+      await tick(api, id, 'appended');
+      expect(store.active()?.info.lineCount).toBe(5);
+      expect(store.reloaded()).toBe(1);
+      expect(store.message()).toBe('');
+      // a file in a tab behind follows too, but the view on screen is not asked to draw
+      await store.openPaths(['/l/front.txt']);
+      api.infos.set(id, { ...info(), lineCount: 6 });
+      await tick(api, id, 'appended');
+      expect((store.docs().find((d) => d.id === id) as LoadedDoc).info.lineCount).toBe(6);
+      expect(store.reloaded()).toBe(1);
+    });
+
+    it('reads a rotated file again and goes on following; asks nothing', async () => {
+      const { store, api, id, follow, asked } = await one();
+      follow(true);
+      await tick(api, id, 'rewritten');
+      expect(api.reloads).toEqual([id]);
+      expect(api.reloadsWithProgress).toBe(1);
+      expect(store.following().has(id)).toBe(true);
+      expect(asked).toEqual([]);
+    });
+
+    it('says once that the file is gone, and goes on when it is back', async () => {
+      const { store, api, id, follow } = await one();
+      follow(true);
+      await tick(api, id, 'missing');
+      expect(store.message()).toContain('no longer exists');
+      store.message.set('');
+      // the window gets the focus meanwhile: said again there, but not by the clock
+      await tick(api, id, 'missing');
+      expect(store.message()).toBe('');
+      expect(store.following().has(id)).toBe(true);
+      await tick(api, id, 'rewritten');
+      expect(api.reloads).toEqual([id]);
+      // gone again: said again
+      await tick(api, id, 'missing');
+      expect(store.message()).toContain('no longer exists');
+    });
+
+    it('never asks from the clock: a changed document waits for the window to get the focus', async () => {
+      const { store, api, id, follow, asked, answers } = await one();
+      markDirty(store, id, api);
+      follow(true);
+      await tick(api, id, 'rewritten');
+      expect(asked).toEqual([]);
+      expect(api.reloads).toEqual([]);
+      api.refreshKinds.set(id, 'rewritten');
+      answers.push('keep');
+      await store.checkDisk();
+      expect(asked).toEqual(['File changed on disk']);
+    });
+
+    it('forgets a followed tab that is closed, also when a late frame or tick arrives', async () => {
+      const { store, api, id, info, follow } = await one();
+      follow(true);
+      const last = info();
+      await store.close(id);
+      expect(store.following().size).toBe(0);
+      store.onFrame(textFrame(['x'], { info: last, follow: true }));
+      expect(store.following().size).toBe(0);
+      api.refreshed!({ kind: 'rewritten', info: last });
+      await settle();
+      expect(api.reloads).toEqual([]);
+    });
+
+    it('starts to follow with a look at the file, and not with unsaved changes', async () => {
+      const { store, api, id } = await one();
+      await store.toggleFollow();
+      expect(api.sent('setFollow')).toEqual([{ type: 'setFollow', follow: true }]);
+      expect(store.following().has(id)).toBe(true);
+      // what is new comes at once, not with the next tick
+      expect(api.refreshes).toEqual([id]);
+      await store.toggleFollow();
+      expect(store.following().size).toBe(0);
+      markDirty(store, id, api);
+      await store.toggleFollow();
+      expect(api.sent('setFollow')).toHaveLength(2);
+      expect(store.message()).toContain('unsaved changes');
+    });
+
+    it('puts the lines with a match into a new tab – or those without', async () => {
+      const { store, api, id } = await one();
+      const find = TestBed.inject(FindStore);
+      find.pattern.set('ERROR');
+      find.regex.set(true);
+      api.extractAnswer = docInfo({
+        id: 77,
+        name: 'Untitled',
+        path: null,
+        dirty: true,
+        lineCount: 3,
+      });
+      await store.extractLines(false);
+      expect(api.extracted).toEqual([{ id, query: find.query(), invert: false }]);
+      expect(api.extracted[0].query).toMatchObject({ pattern: 'ERROR', regex: true });
+      expect(store.activeId()).toBe(77);
+      expect(store.docs()).toHaveLength(2);
+      expect(store.loading()).toBeNull();
+      store.activate(id);
+      await store.extractLines(true);
+      expect(api.extracted[1].invert).toBe(true);
+    });
+
+    it('opens no tab when no line fits, and none without a pattern', async () => {
+      const { store, api } = await one();
+      const find = TestBed.inject(FindStore);
+      await store.extractLines(false);
+      expect(api.extracted).toEqual([]);
+      expect(store.message()).toContain('search');
+      find.pattern.set('nothing like it');
+      api.extractAnswer = null;
+      await store.extractLines(false);
+      expect(store.docs()).toHaveLength(1);
+      expect(store.message()).toContain('No line');
+    });
+
+    it('stops a running extraction when the action is run again', async () => {
+      const { store, api } = await one();
+      TestBed.inject(FindStore).pattern.set('x');
+      let open!: () => void;
+      api.extractGate = new Promise<void>((r) => (open = r));
+      api.extractAnswer = docInfo({ id: 78, name: 'Untitled', path: null });
+      const running = store.extractLines(false);
+      expect(store.loading()).not.toBeNull();
+      await store.extractLines(false);
+      expect(api.cancelled).toHaveLength(1);
+      expect(api.extracted).toHaveLength(1);
+      open();
+      await running;
+      expect(store.docs()).toHaveLength(1);
+      expect(store.loading()).toBeNull();
+      expect(store.message()).toContain('Stopped');
+    });
+
+    it('says what is wrong with the pattern', async () => {
+      const { store, api } = await one();
+      TestBed.inject(FindStore).pattern.set('(');
+      api.extractAnswer = { error: { code: 'invalid_search', message: 'x', path: null } };
+      await store.extractLines(false);
+      expect(store.docs()).toHaveLength(1);
+      expect(store.message()).not.toBe('');
     });
   });
 });

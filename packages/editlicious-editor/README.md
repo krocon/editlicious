@@ -151,6 +151,11 @@ await ed.playScript('type "hello\\n"\npause 500\ntype "world"', 1.5);
 ed.stopScript();
 ```
 
+`runAction` answers `false` for an action the element does not have. That is everything that needs a file or a
+second document – one element holds one text: opening and saving, the encoding, “Follow the end of the file”
+(`view.follow`) and “Lines with / without a match into a new document” (`find.linesWith`, `find.linesWithout`). To
+get such lines, read them with `getSlice` or filter `getValue()` in your page.
+
 ### Positions
 
 A position is `{ line, ch }`, both **1-based**, as in `goTo()` and `ed-caret`. `ch` counts characters as **Unicode

@@ -40,7 +40,9 @@
 | `editor_command(id, cmd) -> Frame` | **Every** editor action (movement, typing, mouse, scrolling, undo, clipboard); response = frame to render | 003 |
 | `save_document(id, req)` | Atomic save, save as, with encoding; keeps what hangs on the file (see “What saving keeps”) | 002/033 |
 | `startup_paths` | Files passed on the command line | 003 |
-| `reload_document(id, encoding?, onlyIfClean?, asText?)` / `disk_state(id)` | Detect external changes and reload – the way the file was opened | 004/032 |
+| `reload_document(id, encoding?, onlyIfClean?, asText?, loadId, onEvent)` / `disk_state(id)` | Detect external changes and reload – the way the file was opened, with progress and `cancel_load` like opening | 004/032/038 |
+| `refresh_document(id) -> { kind, info }` | Look at the file: `unchanged` (one `stat`), `appended` (it only grew – its new end is in the document now, not an edit), `rewritten` (read it whole, or ask), `missing`. The clock of “follow the end of the file” sends the same answer as event `file-refreshed` | 038 |
+| `extract_lines(id, query, invert, loadId, onEvent) -> DocInfo?` | The lines with a match (or without one) as a new, unnamed document; on a snapshot, progress over the channel, `cancel_load`; `null` = no such line | 038 |
 | `pick_open_files(near)` / `pick_save_path(name, near)` | Native file dialogs (Rust API only) | 004 |
 | `open_path_start(near)` / `resolve_open_path(input, near)` / `complete_open_path(input, near)` | “Open Path…”: start folder, validate typed path (`~`, quotes, `file://`, relative), directory entries for completion (`path_input.rs`) | 024 |
 | `read_clipboard_text()` / `write_clipboard_text(text)` | Clipboard for small inputs (find bar, “Open Path…”), because the native macOS menu intercepts ⌘C/⌘X/⌘V before the WebView; at most 1 MiB | 024 |
@@ -84,6 +86,38 @@
 | `@angular/*`, `@tauri-apps/api`, `rxjs`, `tslib` | Frontend | 001 |
 | `playwright` 1.66.1 (dev, Apache-2.0, pinned) | Drives the web component in Chromium, Firefox and WebKit (`scripts/embed-e2e.mjs`) – a worker's origin rules and CSP cannot be tested in jsdom. The pinned version is the key of the browser cache in CI; browsers are downloaded separately | 034 |
 | `@angular/elements` (MIT, same version as Angular) | Exposes the editor component as custom element `<editlicious-editor>` (attributes ↔ inputs, events); only in the `pnpm build:element` bundle, not in the desktop app | 025 |
+
+## Files that grow (038)
+
+A log that is still written to. **The new end without reading the file again:** `Document::refresh_from_disk`
+(`document/tail.rs`, command `refresh_document`) looks at size and modification time – one `stat` when nothing
+happened – and appends what is new when that is certain: the document is unchanged, the file is longer, the encoding
+can start at a character boundary (UTF-8, UTF-16, the single-byte ones, Shift_JIS, EUC-JP, EUC-KR, GBK, gb18030,
+Big5), the text writes back to the same bytes, and the first 4096 characters and the 4096 before the old end are
+still in the file. A character that is only half there at the end of the file waits for the next look (no
+replacement characters from a file that is being written); CR at the old end plus LF at the new start count as one
+CRLF. Not an edit: no undo step, not “changed”, nothing for the recovery journal. Everything else is `rewritten` –
+the whole file is read (`reload_document`, now with progress and cancel), or the user is asked when the document is
+changed. The window focus uses this instead of `disk_state`.
+
+**Follow the end of the file** (`view.follow`): the engine keeps the flag (`SetFollow`, `Frame.follow`; the session
+is read-only, view and caret stay at the end as long as they are there – scrolling up holds the view), the clock runs
+in Rust (`follow.rs`: once a second a look at every session that follows, event `file-refreshed` for the UI) – not
+as a timer of the WebView, which the system slows down to a tick in many seconds once the window is covered. A rotated file is read whole and followed on; a
+file that is gone is reported once and looked for again. Not stored in `session.json`.
+
+**Lines into a new document** (`find.linesWith`, `find.linesWithout`; MCP `extract_lines`): on a snapshot, block by
+block like the search, with progress and cancel; the result is an unnamed document with the encoding, line ending
+and language of its source. The web component has none of the three actions.
+
+Measured (`measure_038`, release build, 1 GB / 10M lines): the new end after 1 KB was appended 0.6 ms with 9 KB read
+from disk (the whole file again: 0.5 s and twice the memory for a moment) · a look at an unchanged file < 0.05 ms ·
+60 × 1 MB appended while following: at most 5.8 ms per look and frame · lines with a match (1 of 1000) into a new
+document 0.1 s, the others 2.7 s. In the app (debug build, `node scripts/app-e2e.mjs measure-follow 10`):
+a log that gets 1 MB per second, followed for ten minutes with the window covered by others: new lines in the
+document after 0.8 s (median), at most 4.4 s; memory 122 → 850 MB for 600 MB of text; 94 % of one core in the debug
+build, nearly all of it the syntax colours catching up – the release engine does that at 127,000 log lines per
+second (about a tenth of a core at this rate; not measured in a release app).
 
 ## Restoring a session without loading everything (037)
 

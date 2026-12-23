@@ -67,7 +67,7 @@ Fehler, 035 schafft die Tests, auf die 036–040 bauen; 037 braucht 036, 038 bra
 | 035 | [035-vertrag-zufallstests.md](done/035-vertrag-zufallstests.md) | Tests: gemeinsame Beispieldaten für Rust-DTOs und TypeScript-Typen (beide Richtungen), Zufallstests für Bearbeiten/Undo, Laden/Speichern, Suchen; `measure_013` läuft mit jeder Größe (Durchsicht Punkt 12) | 002, 003 | M | ✅ 23.12.2026 |
 | 036 | [036-wiederherstellung.md](done/036-wiederherstellung.md) | Wiederherstellung nach einem Absturz: Journal der Bearbeitungen je geändertem Dokument (auch bei 1 GB), Angebot beim nächsten Start, Einstellung zum Abschalten (Durchsicht Punkt 5) | 002–004, 009, 035 | L | ✅ 23.12.2026 |
 | 037 | [037-sitzung-traege.md](done/037-sitzung-traege.md) | Sitzung wiederherstellen, ohne alles zu laden: Tabs sofort, Inhalt erst beim Aktivieren; Start und Speicher hängen nicht mehr an Zahl und Größe der Dateien (Durchsicht Punkt 7) | 004, 036 | M | ✅ 23.12.2026 |
-| 038 | [038-wachsende-dateien.md](038-wachsende-dateien.md) | Wachsende Dateien: nur das angehängte Ende nachladen, „Dem Dateiende folgen“ (schreibgeschützt), Zeilen mit/ohne Treffer in ein neues Dokument – Kern des Log-Modus (Durchsicht Punkt 8) | 004, 006, 010, 025, 037 | M–L | offen |
+| 038 | [038-wachsende-dateien.md](done/038-wachsende-dateien.md) | Wachsende Dateien: nur das angehängte Ende nachladen, „Dem Dateiende folgen“ (schreibgeschützt), Zeilen mit/ohne Treffer in ein neues Dokument – Kern des Log-Modus (Durchsicht Punkt 8) | 004, 006, 010, 025, 037 | M–L | ✅ 23.12.2026 |
 | 039 | [039-json-xml-formatieren.md](039-json-xml-formatieren.md) | JSON und XML formatieren und verdichten als Engine-Befehl über den Zeichenstrom – macht Zeilen mit Millionen Zeichen lesbar (Durchsicht Punkt 9) | 003, 005, 007, 035 | M | offen |
 | 040 | [040-screenreader.md](040-screenreader.md) | Text für Screenreader lesbar: Zeile des Cursors im Eingabefeld spiegeln, Ansagen, Rollen; App und Web Component (Durchsicht Punkt 10) | 003, 025, 035 | M | offen |
 | 041 | [041-pipeline-haerten.md](041-pipeline-haerten.md) | Pipeline härten: fremde Actions auf Commits festlegen, kleinste Rechte, Dependabot, `cargo audit`/`pnpm audit` im Wochenlauf, `wasm-opt` für Demo und npm-Paket (Durchsicht Punkt 13) | 014, 034 | S | offen |
@@ -75,8 +75,8 @@ Fehler, 035 schafft die Tests, auf die 036–040 bauen; 037 braucht 036, 038 bra
 ## Folge-Ideen (noch ohne Prompt)
 
 - Mehrere Cursor, Code-Faltung (legacy: Fold Selection / Unfold All), Zen Coding / Emmet.
-- Log-Modus (legacy `Todos.java`): Filter nach Level, Auto-Reload, „nur zeigen/ignorieren“ mit Regex – der Kern
-  (Ende nachladen, folgen, Zeilen herausziehen) ist Prompt 038.
+- Log-Modus (legacy `Todos.java`), was nach 038 offen bleibt: Filter nach Level und Datum, „nur zeigen/ignorieren“
+  mit Regex als Ansicht des Dokuments (statt als neues Dokument).
 - Textvergleich (Diff) zweier Dateien.
 - Hex-Ansicht für Binärdateien.
 - Numerische Integration aus der MathParser-Vorlage (`algo/numerical`), Farbwähler und benannte CSS-Farben für die Farbfelder (018).

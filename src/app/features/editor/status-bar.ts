@@ -29,6 +29,9 @@ import { EDITOR_TEXTS } from './editor-texts';
       @if (selection(); as s) {
         <span class="item">{{ s }}</span>
       }
+      @if (f.follow) {
+        <span class="item strong follow" [title]="t.followTitle">{{ t.follow }}</span>
+      }
       @if (f.overwrite) {
         <span class="item strong">{{ t.overwrite }}</span>
       }

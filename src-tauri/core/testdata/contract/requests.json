@@ -286,6 +286,10 @@
       "readOnly": true
     },
     {
+      "type": "setFollow",
+      "follow": true
+    },
+    {
       "type": "setDecorations",
       "owner": "lint",
       "items": [

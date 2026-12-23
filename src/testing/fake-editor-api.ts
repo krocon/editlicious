@@ -11,6 +11,7 @@ import {
   MatchCount,
   OpenHow,
   Query,
+  Refresh,
   SaveRequest,
 } from '../app/core/editor/editor.models';
 
@@ -89,6 +90,7 @@ export function textFrame(lines: string[], over: Partial<Frame> = {}): Frame {
     hint: null,
     completion: null,
     readOnly: false,
+    follow: false,
     snippet: false,
     decos: [],
     decoColumn: false,
@@ -103,6 +105,7 @@ export function textFrame(lines: string[], over: Partial<Frame> = {}): Frame {
 @Injectable()
 export class FakeEditorApi extends EditorApi {
   commands: { id: number; cmd: Command }[] = [];
+  follows = new Set<number>();
   nextFrame: Frame = textFrame(['hello', 'world']);
   paths: string[] = [];
   opened: string[] = [];
@@ -127,6 +130,7 @@ export class FakeEditorApi extends EditorApi {
       return { loadId: 0, done: Promise.reject(e) };
     }
     this.opened.push(path);
+    if (onProgress) this.reloadsWithProgress += 1;
     onProgress?.({ kind: 'progress', loaded: 1, total: 1 });
     if (this.withNul.has(path)) onProgress?.({ kind: 'nulBytes' });
     const id = this.nextId++;
@@ -135,7 +139,8 @@ export class FakeEditorApi extends EditorApi {
     return { loadId: id, done: Promise.resolve(info) };
   }
 
-  cancelLoad(): Promise<void> {
+  cancelLoad(loadId?: number): Promise<void> {
+    if (loadId !== undefined) this.cancelled.push(loadId);
     return Promise.resolve();
   }
 
@@ -165,8 +170,14 @@ export class FakeEditorApi extends EditorApi {
 
   command(id: number, cmd: Command): Promise<Frame> {
     this.commands.push({ id, cmd });
+    // the session keeps "follow the end of the file" (design 038 B)
+    if (cmd.type === 'setFollow') {
+      if (cmd.follow) this.follows.add(id);
+      else this.follows.delete(id);
+    }
     const info = this.infos.get(id) ?? { ...this.nextFrame.info, id };
-    return Promise.resolve({ ...this.nextFrame, info });
+    const follow = this.nextFrame.follow || this.follows.has(id);
+    return Promise.resolve({ ...this.nextFrame, info, follow, readOnly: follow });
   }
 
   save(id: number, req: SaveRequest = {}): Promise<DocInfo> {
@@ -189,12 +200,21 @@ export class FakeEditorApi extends EditorApi {
 
   reloadEncodings: (string | undefined)[] = [];
   reloadAsText: boolean[] = [];
+  /** How many reloads were asked to report their progress. */
+  reloadsWithProgress = 0;
 
   /** Next answer of `reload` (an error to throw, or nothing). */
   reloadError: unknown = null;
 
-  reload(id: number, encoding?: string, onlyIfClean = false, asText = false): Promise<DocInfo> {
+  reload(
+    id: number,
+    encoding?: string,
+    onlyIfClean = false,
+    asText = false,
+    onProgress?: (e: LoadEvent) => void,
+  ): Promise<DocInfo> {
     void onlyIfClean;
+    onProgress?.({ kind: 'progress', loaded: 1, total: 1 });
     this.reloads.push(id);
     this.reloadAsText.push(asText);
     if (this.reloadError) {
@@ -204,6 +224,52 @@ export class FakeEditorApi extends EditorApi {
     }
     this.reloadEncodings.push(encoding);
     return Promise.resolve(docInfo({ id, path: `/doc${id}`, name: `doc${id}` }));
+  }
+
+  /** What `refresh` answers per document (default: what `disk` says – changed = rewritten). */
+  refreshKinds = new Map<number, Refresh['kind']>();
+  refreshes: number[] = [];
+  refresh(id: number): Promise<Refresh> {
+    this.refreshes.push(id);
+    const disk = this.disk.get(id);
+    const kind =
+      this.refreshKinds.get(id) ??
+      (disk?.missing ? 'missing' : disk?.changed ? 'rewritten' : 'unchanged');
+    // the engine answers with the document as it is now
+    const info = this.infos.get(id) ?? docInfo({ id, path: `/doc${id}`, name: `doc${id}` });
+    return Promise.resolve({ kind, info });
+  }
+
+  /** The listener of the engine's clock – a test calls it like the clock would. */
+  refreshed: ((r: Refresh) => void) | null = null;
+  onRefreshed(fn: (r: Refresh) => void): Promise<() => void> {
+    this.refreshed = fn;
+    return Promise.resolve(() => (this.refreshed = null));
+  }
+
+  /** What `extractLines` answers: a document (its info), `null` for "no line", or an error. */
+  extractAnswer: DocInfo | null | { error: unknown } = null;
+  extracted: { id: number; query: Query; invert: boolean }[] = [];
+  /** Kept open until the test resolves it (to cancel a running extraction). */
+  extractGate: Promise<void> | null = null;
+  cancelled: number[] = [];
+  extractLines(
+    id: number,
+    query: Query,
+    invert: boolean,
+    onProgress?: (e: LoadEvent) => void,
+  ): Loading<DocInfo | null> {
+    this.extracted.push({ id, query, invert });
+    onProgress?.({ kind: 'progress', loaded: 1, total: 2 });
+    const answer = this.extractAnswer;
+    const loadId = 5000 + this.extracted.length;
+    const done = (this.extractGate ?? Promise.resolve()).then(() => {
+      if (this.cancelled.includes(loadId))
+        throw { code: 'cancelled', message: 'cancelled', path: null };
+      if (answer && 'error' in answer) throw answer.error;
+      return answer;
+    });
+    return { loadId, done };
   }
 
   diskState(id: number): Promise<DiskState> {
