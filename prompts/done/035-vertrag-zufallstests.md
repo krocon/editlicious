@@ -2,7 +2,7 @@
 
 > **Slug:** `vertrag-zufallstests` · **Herkunft:** Durchsicht vom 23.12.2026, Punkt 12 · **Braucht:** 002, 003 ·
 > **Umfang:** M
-> Lies zuerst [000-arbeitsweise.md](000-arbeitsweise.md).
+> Lies zuerst [000-arbeitsweise.md](../000-arbeitsweise.md).
 
 ## Ziel
 

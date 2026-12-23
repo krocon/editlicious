@@ -84,6 +84,33 @@
 | `playwright` 1.66.1 (dev, Apache-2.0, przypięta wersja) | Steruje komponentem webowym w Chromium, Firefoksie i WebKicie (`scripts/embed-e2e.mjs`) – reguł pochodzenia workera i CSP nie da się sprawdzić w jsdom. Przypięta wersja jest kluczem pamięci podręcznej przeglądarek w CI; przeglądarki pobiera się osobno | 034 |
 | `@angular/elements` (MIT, ta sama wersja co Angular) | Zamienia komponent edytora w Custom Element `<editlicious-editor>` (atrybuty ↔ wejścia, zdarzenia); tylko w paczce `pnpm build:element`, brak w aplikacji | 025 |
 
+## Kontrakt między Rustem a TypeScriptem (035)
+
+DTO są pisane ręcznie po obu stronach (`model.rs` ↔ `*.models.ts`) i sprawdzane testami:
+
+- **Rust → TypeScript:** testy `contract_examples_*` (`ed-core/src/contract_tests.rs`,
+  `src-tauri/src/contract_tests.rs`) budują przykład każdego DTO ze wszystkimi polami i zapisują je jako moduły
+  TypeScript (`src/testing/contract/engine.samples.ts`, `app.samples.ts`), w których każdy przykład musi spełniać
+  swój typ (`satisfies`). Kompilacja testów frontendu sprawdza więc oba kierunki – pole nieznane typowi i brakujące
+  pole wymagane. Moduły są w repozytorium; testy Rusta zawodzą, gdy są nieaktualne.
+- **TypeScript → Rust:** `src/testing/contract/requests.samples.ts` zawiera to, co interfejs może wysłać – po
+  przykładzie na wariant `Command` (nowy wariant nie skompiluje się bez niego), polecenia z katalogu akcji, `Query`,
+  `SaveRequest`, ustawienia, sesję, tempo, opcje eksportu. `contract.spec.ts` zapisuje je do
+  `src-tauri/core/testdata/contract/requests.json`; testy Rusta wczytują każdy wpis do jego typu i serializują z
+  powrotem – pole nieznane Rustowi zostałoby inaczej po cichu pominięte.
+- **Kody błędów:** każdy `FsErrorCode` jest znany frontendowi i ma własny tekst we wszystkich sześciu językach.
+- **Po zmianie DTO:** `pnpm contract:update`, potem `pnpm check`. Nowe DTO lub polecenie dostaje przykład.
+
+Testy losowe (`ed-core/src/random_tests.rs`) działają z `cargo test`: edycje względem zwykłego łańcucha, losowe
+polecenia edytora, wczytywanie i zapis losowych bajtów oraz tekstów w każdym kodowaniu, wyszukiwanie względem `regex`,
+sortowanie względem `sort`. Niepowodzenie wypisuje swoje ziarno (`ED_RANDOM_SEED=<n>` je powtarza). Co tydzień w CI:
+`random_many` i pomiar z szerokimi limitami (`ED_MEASURE_LIMITS=1`).
+
+**Dokładne bajty (035):** dla wielobajtowych kodowań historycznych (Shift_JIS, EUC-JP, EUC-KR, GBK, gb18030, Big5)
+wczytywanie ponownie koduje każdy zdekodowany blok i porównuje go z plikiem. Plik odgadnięty jako GBK, który
+odtwarza tylko gb18030, jest otwierany jako gb18030; jeśli żadne kodowanie nie odtwarza bajtów (znak, który kodowanie
+zna pod dwiema sekwencjami bajtów), ustawiane jest `DocInfo.inexactEncoding`, a zapis najpierw pyta.
+
 ## Co zachowuje zapis (033)
 
 Zapis umieszcza kompletną nową treść w pliku tymczasowym obok celu

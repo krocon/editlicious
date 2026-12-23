@@ -938,51 +938,39 @@ mod command_rules {
 
 // ---------------------------------------------------------------- AI control (design 016)
 
+use crate::mcp::payload;
+
 /// Tauri events for the UI (design 016 E8).
 struct TauriUi(AppHandle);
 
 impl crate::mcp::Ui for TauriUi {
     fn opened(&self, info: &DocInfo, activate: bool) {
-        use tauri::Emitter;
-        let _ = self.0.emit(
-            "mcp-opened",
-            serde_json::json!({ "info": info, "activate": activate }),
-        );
+        self.emit("mcp-opened", payload::opened(info, activate));
     }
     fn activate(&self, id: u64) {
-        use tauri::Emitter;
-        let _ = self.0.emit("mcp-activate", serde_json::json!({ "id": id }));
+        self.emit("mcp-activate", payload::activate(id));
     }
     fn changed(&self, id: u64) {
-        use tauri::Emitter;
-        let _ = self.0.emit("mcp-changed", serde_json::json!({ "id": id }));
+        self.emit("mcp-changed", payload::changed(id));
     }
     fn action(&self, id: u64, action: &str) {
-        use tauri::Emitter;
-        let _ = self.0.emit(
-            "mcp-action",
-            serde_json::json!({ "id": id, "action": action }),
-        );
+        self.emit("mcp-action", payload::action(id, action));
     }
     fn recording(&self, id: u64, on: bool) {
-        use tauri::Emitter;
-        let _ = self
-            .0
-            .emit("mcp-recording", serde_json::json!({ "id": id, "on": on }));
+        self.emit("mcp-recording", payload::recording(id, on));
     }
     fn playback(&self, id: u64, event: PlaybackEvent) {
-        use tauri::Emitter;
-        let _ = self.0.emit(
-            "mcp-playback",
-            serde_json::json!({ "id": id, "event": event }),
-        );
+        self.emit("mcp-playback", payload::playback(id, &event));
     }
     fn status(&self, connections: usize) {
+        self.emit("mcp-status", payload::status(connections));
+    }
+}
+
+impl TauriUi {
+    fn emit(&self, event: &str, payload: serde_json::Value) {
         use tauri::Emitter;
-        let _ = self.0.emit(
-            "mcp-status",
-            serde_json::json!({ "connections": connections }),
-        );
+        let _ = self.0.emit(event, payload);
     }
 }
 

@@ -84,6 +84,35 @@
 | `playwright` 1.66.1 (dev, Apache-2.0, festgelegt) | steuert die Web Component in Chromium, Firefox und WebKit (`scripts/embed-e2e.mjs`) – die Origin-Regeln eines Workers und eine CSP lassen sich in jsdom nicht prüfen. Die festgelegte Version ist der Schlüssel des Browser-Caches in der CI; die Browser sind ein eigener Download | 034 |
 | `@angular/elements` (MIT, gleiche Version wie Angular) | macht die Editor-Komponente zum Custom Element `<editlicious-editor>` (Attribute ↔ Inputs, Events); nur im Bundle `pnpm build:element`, nicht in der App | 025 |
 
+## Vertrag zwischen Rust und TypeScript (035)
+
+Die DTOs sind auf beiden Seiten von Hand geschrieben (`model.rs` ↔ `*.models.ts`) und werden von Tests geprüft:
+
+- **Rust → TypeScript:** Die Tests `contract_examples_*` (`ed-core/src/contract_tests.rs`,
+  `src-tauri/src/contract_tests.rs`) bauen je DTO ein Beispiel mit jedem Feld und schreiben daraus
+  TypeScript-Module (`src/testing/contract/engine.samples.ts`, `app.samples.ts`), in denen jedes Beispiel seinen Typ
+  erfüllen muss (`satisfies`). Das Übersetzen der Frontend-Tests prüft damit beide Richtungen – ein Feld, das der Typ
+  nicht kennt, und ein Pflichtfeld, das fehlt. Die Module sind eingecheckt; die Rust-Tests scheitern, wenn sie
+  veraltet sind.
+- **TypeScript → Rust:** `src/testing/contract/requests.samples.ts` hält, was die Oberfläche schicken kann – je
+  Variante von `Command` ein Beispiel (eine neue Variante übersetzt nicht ohne), die Befehle des Aktionskatalogs,
+  `Query`, `SaveRequest`, Einstellungen, Sitzung, Tempo, Export-Optionen. `contract.spec.ts` schreibt sie nach
+  `src-tauri/core/testdata/contract/requests.json`; die Rust-Tests lesen jeden Eintrag in seinen Typ und serialisieren
+  ihn zurück – ein Feld, das Rust nicht kennt, fiele sonst stillschweigend weg.
+- **Fehlercodes:** Jeder `FsErrorCode` ist im Frontend bekannt und hat in allen sechs Sprachen einen eigenen Text.
+- **Nach einer DTO-Änderung:** `pnpm contract:update`, dann `pnpm check`. Ein neues DTO oder ein neuer Befehl
+  bekommt ein Beispiel.
+
+Zufallstests (`ed-core/src/random_tests.rs`) laufen mit `cargo test`: Bearbeiten gegen einen einfachen String,
+zufällige Editor-Befehle, Laden/Speichern zufälliger Bytes und von Texten in jeder Kodierung, Suchen gegen `regex`,
+Sortieren gegen `sort`. Ein Fehlschlag nennt seinen Startwert (`ED_RANDOM_SEED=<n>` wiederholt ihn). Wöchentlich in
+der CI: `random_many` und ein Messlauf mit großzügigen Grenzen (`ED_MEASURE_LIMITS=1`).
+
+**Exakte Bytes (035):** Bei den Mehrbyte-Altkodierungen (Shift_JIS, EUC-JP, EUC-KR, GBK, gb18030, Big5) kodiert das
+Laden jeden dekodierten Block wieder und vergleicht mit der Datei. Eine als GBK geratene Datei, die nur gb18030
+wiedergibt, wird als gb18030 geöffnet; gibt keine Kodierung die Bytes wieder (ein Zeichen, das die Kodierung unter
+zwei Bytefolgen kennt), ist `DocInfo.inexactEncoding` gesetzt und Speichern fragt vorher.
+
 ## Was das Speichern erhält (033)
 
 Speichern schreibt den vollständigen neuen Inhalt in eine Temp-Datei neben dem Ziel

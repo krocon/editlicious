@@ -12,6 +12,7 @@
     "element:pack": "node scripts/element-pack.mjs",
     "element:e2e": "node scripts/embed-e2e.mjs",
     "npm:status": "node scripts/npm-status.mjs",
+    "contract:update": "UPDATE_CONTRACT=1 cargo test --manifest-path src-tauri/Cargo.toml --workspace contract_examples && UPDATE_CONTRACT=1 ng test --watch=false",
     "wasm:lock": "cargo tree --locked --depth 0 --manifest-path src-tauri/wasm/Cargo.toml",
     "host-theme": "node scripts/host-theme.mjs",
     "watch": "ng build --watch --configuration development",

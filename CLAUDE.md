@@ -33,7 +33,9 @@
 | Frontend-Build | `pnpm build` |
 | Einbettbare Komponente | `pnpm build:element` (→ `dist/element/editlicious-editor/`, `site/embed/lib/`), danach `pnpm element:e2e` (Playwright: Start von eigener/fremder Origin und mit strenger CSP in Chromium, Firefox, WebKit, dann die Demo-Seite; Browser einmalig mit `pnpm exec playwright install chromium firefox webkit`) und `pnpm element:pack` (npm-Paket prüfen); `pnpm npm:status` vergleicht npm mit `package.json`; `pnpm host-theme` nach Änderungen an `src/styles.css` |
 | Rust | `pnpm rust:fmt`, `pnpm rust:lint` (clippy `-D warnings`), `pnpm rust:test` (ganzer Workspace inkl. `ed-core`) |
-| Messungen | `cd src-tauri && cargo test -p ed-core --release -- --ignored --nocapture measure_` |
+| Messungen | `cd src-tauri && cargo test -p ed-core --release -- --ignored --nocapture measure_` (`ED_MEASURE_MB=100` für einen kurzen Lauf, `ED_MEASURE_LIMITS=1` mit Grenzen) |
+| Vertrag Rust ↔ TS | `pnpm contract:update` nach jeder DTO-Änderung (schreibt die Beispiele neu), dann `pnpm check` |
+| Zufallstests, viele Fälle | `cd src-tauri && cargo test -p ed-core --release -- --ignored random_many` |
 | Alles prüfen | `pnpm check` |
 | Release | `pnpm version:set X.Y.Z`, `pnpm release:notes`, `pnpm notices` + `pnpm licenses:report` (nach Abhängigkeitsänderungen!); Pipeline testen: Workflow „Release“ Modus `dry-run` (kein Release) – Ablauf `docs/release.md` |
 | Webseite | `pnpm site:test`; Demo-Engine `pnpm site:demo` (braucht wasm32-Ziel) bzw. Workflow „Site demo“ |
@@ -84,7 +86,8 @@ src/                          Angular 22 (zoneless, Signals, OnPush, Standalone)
   app/core/settings/          Settings-DTO (= Rust settings.rs), SettingsApi
   app/features/settings/      SettingsStore (laden, sofort anwenden, gebündelt speichern, Zoom), SettingsDialog
   app/shared/dialog/          Modal (Fokusfalle, Esc), DialogService (aus comic-commander/files-and-folders)
-  testing/                    Fakes – nie im Produktivcode importieren
+  testing/                    Fakes – nie im Produktivcode importieren; contract/ = Vertragstests (035):
+                              *.samples.ts von Rust erzeugt (nie von Hand ändern), requests.samples.ts von Hand
 public/                       favicon.png, logo.svg (Schriftzug, Yellowtail-Pfade), icon.svg (App-Icon)
 src-tauri/                    Rust (Tauri 2), Crate `editlicious`, Lib `ed_lib`
   src/lib.rs                  Modulübersicht, Builder, Commands
@@ -100,6 +103,8 @@ src-tauri/                    Rust (Tauri 2), Crate `editlicious`, Lib `ed_lib`
   src/model.rs                DTOs der App (serde camelCase); `document`, `error` kommen aus ed-core
   core/                       Crate `ed-core` (Workspace-Mitglied): Editor-Engine ohne Tauri
     src/error.rs              FsError { code, message, path }
+    src/contract.rs           Hilfen der Vertragstests Rust ↔ TypeScript (035); contract_tests.rs, random_tests.rs
+                              und measure.rs sind Tests (`cfg(test)`)
     src/document/             Rope, load (Encoding/BOM/Zeilenenden, UTF-16 ohne BOM, NUL-Bytes, Raten an der
                               ersten Nicht-UTF-8-Stelle – 032), save (atomar, kurzer Temp-Name, bei Hardlinks an
                               Ort und Stelle – 033), meta (was an einer Datei hängt: Attribute, ACL, Erstelldatum,
@@ -150,7 +155,11 @@ site/                         Werbe-Webseite (index.html, funktioniert ohne JS; 
   `ViewSettings`, Desktop-Teile über `EDITOR_*`-Tokens (`features/editor/editor-host.ts`), nichts auf `document`.
 - **Frontend ruft das Backend nur über typisierte Fassaden** (`AboutApi`, `DocumentApi` …, in `app/core/`);
   `invoke()` steht nur in `core/backend/call.ts`. Tests und der Browser-Modus ersetzen die Fassade.
-- **DTO-Vertrag**: Rust `model.rs` ↔ TS `*.models.ts` von Hand synchron; jede Änderung auf beiden Seiten + Test.
+- **DTO-Vertrag**: Rust `model.rs` ↔ TS `*.models.ts` von Hand synchron – und geprüft (035): Rust schreibt je DTO
+  ein Beispiel als TypeScript (`src/testing/contract/*.samples.ts`, `satisfies` den Typ), das Frontend schreibt
+  alles, was es schicken kann, nach `src-tauri/core/testdata/contract/requests.json`. Ablauf: DTO ändern →
+  `pnpm contract:update` → `pnpm check`; ein neuer DTO oder `Command` bekommt ein Beispiel
+  (`core/src/contract_tests.rs`, `src/contract_tests.rs`, `src/testing/contract/requests.samples.ts`).
   Fehler immer als `FsError { code: snake_case, message, path }`; neue Codes in `error.rs`, `fs-error.ts` und
   `describeFsError()`. Im UI nie Rusts `message` zeigen.
 - **Pfade sind opake Strings** aus dem Backend; kein Split/Join mit `/` oder `\` im Frontend.
@@ -183,6 +192,9 @@ site/                         Werbe-Webseite (index.html, funktioniert ohne JS; 
 
 - **Rust**: Unit-Tests neben dem Code (`#[cfg(test)]`), Dateisystem mit `tempfile`; Unicode (Emoji, CJK,
   kombinierende Zeichen), alle Zeilenenden, BOMs, Legacy-Encodings, große Dateien (ignored-Tests mit Messung).
+  Zufallstests (`core/src/random_tests.rs`, 035) laufen mit: ein Fehlschlag nennt den Startwert
+  (`ED_RANDOM_SEED=<n>` wiederholt ihn); ein neuer Engine-Befehl kommt in `random_command`. Wöchentlich in der CI:
+  `random_many` und der Messlauf mit Grenzen (`ED_MEASURE_MB=100 ED_MEASURE_LIMITS=1 … measure_013`).
 - **Angular**: Vitest (`*.spec.ts` neben dem Code), Stores und Komponenten mit Fakes/In-Memory-Dokumenten.
 - **Ende-zu-Ende**: echte App starten und die Akzeptanzkriterien durchspielen; Testdateien per Generator, nie in
   echten Nutzerdaten schreiben. `scripts/app-e2e.mjs` macht das je Prompt als Szenario (über MCP, ohne Klicks);

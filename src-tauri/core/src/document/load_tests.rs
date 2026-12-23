@@ -419,3 +419,69 @@ fn guess_beyond_1_gb() {
     let n = l.rope.len_lines();
     assert_eq!(l.rope.line(n - 2).to_string(), CYRILLIC);
 }
+
+// ---------------------------------------------------------------- 035: bytes that would change
+
+/// Found by the random tests (design 035): a gb18030 text was guessed as GBK – the same
+/// decoder, another encoder. Saved without a change, "€" came back as one byte instead of two
+/// and an emoji could not be saved at all.
+#[test]
+fn gb18030_is_not_saved_as_gbk() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = "价格：100 € 😀\n错误：找不到文件。请检查路径，然后再试一次。\n".repeat(20);
+    let (bytes, _, bad) = encoding_rs::GB18030.encode(&text);
+    assert!(!bad);
+    let p = write(&dir, "gb.txt", &bytes);
+    let l = load(&p).unwrap();
+    assert_eq!(l.encoding.name(), "gb18030");
+    assert!(!l.decode_errors && !l.inexact);
+    assert!(l.rope == text.as_str());
+    assert_round_trip(&p, &bytes, LoadOptions::default());
+    // plain GBK stays GBK (its "€" is the single byte 0x80)
+    let text = "价格：100 €\n错误：找不到文件。\n".repeat(20);
+    let (bytes, _, bad) = encoding_rs::GBK.encode(&text);
+    assert!(!bad);
+    let p = write(&dir, "gbk.txt", &bytes);
+    let l = load(&p).unwrap();
+    assert_eq!(l.encoding.name(), "GBK");
+    assert!(!l.inexact);
+    assert_round_trip(&p, &bytes, LoadOptions::default());
+}
+
+/// A text some of whose characters the encoding writes with other bytes than the file has
+/// (Shift_JIS knows "≒" twice: 0x81E0 and, from NEC, 0x8790) is marked: saving asks first.
+#[test]
+fn bytes_the_encoding_would_write_differently_are_noticed() {
+    let dir = tempfile::tempdir().unwrap();
+    let japanese = JAPANESE.repeat(10);
+    let clean = encoding_rs::SHIFT_JIS.encode(&japanese).0.into_owned();
+    let mut bytes = clean.clone();
+    bytes.extend([0x87, 0x90, b'\n']);
+    let p = write(&dir, "nec.txt", &bytes);
+    let l = load(&p).unwrap();
+    assert_eq!(l.encoding.name(), "Shift_JIS");
+    assert!(l.rope.to_string().ends_with("≒\n"));
+    assert!(!l.decode_errors);
+    assert!(l.inexact, "0x8790 is written back as 0x81E0");
+    let mut d = Document::from_loaded(l, &p);
+    assert!(d.info(1).inexact_encoding);
+    // the user said "save anyway": the flag is gone, the text is clean Shift_JIS now
+    d.save(&SaveRequest::default()).unwrap();
+    assert!(!d.info(1).inexact_encoding);
+    let saved = fs::read(&p).unwrap();
+    assert!(saved.ends_with(&[0x81, 0xE0, b'\n']));
+    // the same without that character: nothing to notice, also across block borders
+    let mut big = Vec::new();
+    while big.len() < load::CHUNK + 1000 {
+        big.extend(&clean);
+    }
+    big.insert(0, b'x'); // the two-byte characters straddle the border
+    let p = write(&dir, "clean.txt", &big);
+    let opts = LoadOptions {
+        encoding: Some(encoding_rs::SHIFT_JIS),
+        as_text: false,
+    };
+    let l = load_with(&p, opts).unwrap();
+    assert!(!l.inexact && !l.decode_errors);
+    assert_round_trip(&p, &big, opts);
+}

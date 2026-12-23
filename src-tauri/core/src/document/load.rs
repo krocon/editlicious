@@ -7,7 +7,10 @@
 
 use super::model::LineEnding;
 use crate::error::{FsError, FsErrorCode};
-use encoding_rs::{DecoderResult, Encoding, UTF_8, UTF_16BE, UTF_16LE, WINDOWS_1252};
+use encoding_rs::{
+    BIG5, DecoderResult, EUC_JP, EUC_KR, Encoder, EncoderResult, Encoding, GB18030, GBK, SHIFT_JIS,
+    UTF_8, UTF_16BE, UTF_16LE, WINDOWS_1252,
+};
 use ropey::{Rope, RopeBuilder};
 use std::fs::{self, File, Metadata};
 use std::io::{self, Read, Seek, SeekFrom};
@@ -125,6 +128,9 @@ pub struct Loaded {
     pub decode_errors: bool,
     /// The head block holds NUL bytes that were kept as text (design 032 E2).
     pub nul_bytes: bool,
+    /// The encoding would write this text with other bytes than the file has (design 035 E9):
+    /// saving without a change would change the file – it asks first.
+    pub inexact: bool,
     pub file_size: u64,
     pub mtime: Option<SystemTime>,
 }
@@ -143,6 +149,78 @@ struct Decoded {
     errors: bool,
     /// The encoding the text was read in – a guess when strict UTF-8 failed.
     encoding: &'static Encoding,
+    inexact: bool,
+}
+
+/// Checks while a file is decoded that encoding the text again gives the bytes of the file
+/// (design 035 E9, found by the random tests). Only the multi-byte legacy encodings need it:
+/// they know some characters under two byte sequences (Shift_JIS "≒": 0x81E0 and 0x8790), and
+/// GBK and gb18030 share one decoder but write "€" and everything beyond GBK differently.
+/// Single-byte encodings and UTF-8/16 are exact by construction.
+struct RoundTrip {
+    /// The encodings that may turn out to be the file's, each with its encoder; one that wrote
+    /// other bytes is dropped.
+    candidates: Vec<(&'static Encoding, Encoder)>,
+    /// Bytes of the file the decoder has taken but not yet turned into text (the start of a
+    /// character at the end of a block).
+    carry: Vec<u8>,
+    scratch: Vec<u8>,
+}
+
+impl RoundTrip {
+    /// `guessed`: the encoding was not chosen by the user – its sibling may fit better.
+    fn new(encoding: &'static Encoding, guessed: bool) -> Option<Self> {
+        let multi_byte = [SHIFT_JIS, EUC_JP, EUC_KR, GBK, GB18030, BIG5];
+        if !multi_byte.contains(&encoding) {
+            return None;
+        }
+        let mut list = vec![encoding];
+        if guessed && encoding == GBK {
+            list.push(GB18030);
+        }
+        Some(Self {
+            candidates: list.into_iter().map(|e| (e, e.new_encoder())).collect(),
+            carry: Vec::new(),
+            scratch: vec![0u8; 64 << 10],
+        })
+    }
+
+    /// `src`: the bytes just decoded, `text`: what they became.
+    fn feed(&mut self, src: &[u8], text: &str, last: bool) {
+        if self.candidates.is_empty() {
+            return;
+        }
+        self.carry.extend_from_slice(src);
+        let file = std::mem::take(&mut self.carry);
+        let scratch = &mut self.scratch;
+        let mut matched = 0;
+        self.candidates.retain_mut(|(_, encoder)| {
+            let (mut rest, mut at) = (text, 0usize);
+            loop {
+                let (result, read, written) =
+                    encoder.encode_from_utf8_without_replacement(rest, scratch, last);
+                if file.get(at..at + written) != Some(&scratch[..written]) {
+                    return false;
+                }
+                at += written;
+                rest = &rest[read..];
+                match result {
+                    EncoderResult::InputEmpty => break,
+                    EncoderResult::OutputFull => {}
+                    EncoderResult::Unmappable(_) => return false,
+                }
+            }
+            matched = at;
+            // what is left is the start of one character at most
+            file.len() - at <= 8 && (!last || at == file.len())
+        });
+        self.carry = file[matched.min(file.len())..].to_vec();
+    }
+
+    /// The encoding that reproduces the file, if any.
+    fn exact(&self) -> Option<&'static Encoding> {
+        self.candidates.first().map(|(e, _)| *e)
+    }
 }
 
 /// Reads `path` as text. `progress(loaded, total)` is called at most every 50 ms;
@@ -239,7 +317,10 @@ pub fn load_file_with(
         ));
     };
     drop(head);
-    let d = decode(path, encoding, bom_len, strict, total, cancel, progress)?;
+    let chosen = opts.encoding.is_some();
+    let d = decode(
+        path, encoding, bom_len, strict, !chosen, total, cancel, progress,
+    )?;
     Ok(Loaded {
         rope: d.rope,
         encoding: d.encoding,
@@ -247,6 +328,7 @@ pub fn load_file_with(
         stats: d.stats,
         decode_errors: d.errors,
         nul_bytes,
+        inexact: d.inexact,
         file_size: total,
         mtime: meta.modified().ok(),
     })
@@ -431,11 +513,13 @@ fn sniff(path: &Path, fail_at: u64, total: u64) -> Result<Verdict, FsError> {
 /// Decodes the file into a rope. `strict` = UTF-8 that must be valid: at the first broken
 /// byte the file is judged there ([`sniff`]) and read on as UTF-8 with "�" or in the guessed
 /// legacy encoding – in place when everything before was ASCII, else from the start.
+#[allow(clippy::too_many_arguments)]
 fn decode(
     path: &Path,
     encoding: &'static Encoding,
     skip: usize,
     strict: bool,
+    guessed: bool,
     total: u64,
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(u64, u64),
@@ -446,6 +530,12 @@ fn decode(
     let mut encoding = encoding;
     let mut decoder = encoding.new_decoder_without_bom_handling();
     let mut strict = strict;
+    // a BOM-less file read in a legacy encoding straight away (chosen, or a BOM said so)
+    let mut verify = if strict || skip > 0 {
+        None
+    } else {
+        RoundTrip::new(encoding, guessed)
+    };
     let mut ascii_so_far = true;
     let mut builder = RopeBuilder::new();
     let mut counter = LineEndingCounter::default();
@@ -506,9 +596,15 @@ fn decode(
                                 // ASCII reads the same in every encoding guessed: go on here
                                 encoding = guess;
                                 decoder = guess.new_decoder_without_bom_handling();
+                                // the ASCII before is the same bytes in all of them
+                                verify = RoundTrip::new(guess, true);
                                 src = &src[start..];
                             }
-                            _ => return decode(path, guess, 0, false, total, cancel, progress),
+                            _ => {
+                                return decode(
+                                    path, guess, 0, false, true, total, cancel, progress,
+                                );
+                            }
                         },
                     }
                 }
@@ -520,11 +616,15 @@ fn decode(
                 .max_utf8_buffer_length(src.len())
                 .ok_or_else(|| FsError::new(FsErrorCode::FileTooLarge, "buffer", Some(path)))?;
             out.reserve(need);
+            let before = out.len();
             let (result, _read, had_errors) = decoder.decode_to_string(src, &mut out, last);
             if result != encoding_rs::CoderResult::InputEmpty {
                 return Err(output_full());
             }
             errors |= had_errors;
+            if let Some(v) = &mut verify {
+                v.feed(src, &out[before..], last);
+            }
         }
         counter.feed(&out);
         builder.append(&out);
@@ -537,11 +637,15 @@ fn decode(
         }
     }
     progress(loaded, total);
+    // the sibling that reproduces the bytes (gb18030 for a file guessed as GBK), else a note
+    let exact = verify.as_ref().map(RoundTrip::exact);
     Ok(Decoded {
         rope: builder.finish(),
         stats: counter.finish(),
         errors,
-        encoding,
+        encoding: exact.flatten().unwrap_or(encoding),
+        // unreadable bytes are reported on their own
+        inexact: exact == Some(None) && !errors,
     })
 }
 

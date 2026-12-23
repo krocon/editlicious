@@ -84,6 +84,35 @@
 | `playwright` 1.66.1 (dev, Apache-2.0, version figée) | Pilote le composant web dans Chromium, Firefox et WebKit (`scripts/embed-e2e.mjs`) – les règles d’origine d’un worker et une CSP ne se testent pas dans jsdom. La version figée est la clé du cache des navigateurs en CI ; les navigateurs se téléchargent à part | 034 |
 | `@angular/elements` (MIT, même version qu'Angular) | Transforme le composant éditeur en Custom Element `<editlicious-editor>` (attributs ↔ entrées, événements) ; uniquement dans le bundle `pnpm build:element`, absent de l'app | 025 |
 
+## Contrat entre Rust et TypeScript (035)
+
+Les DTO sont écrits à la main des deux côtés (`model.rs` ↔ `*.models.ts`) et vérifiés par des tests :
+
+- **Rust → TypeScript :** les tests `contract_examples_*` (`ed-core/src/contract_tests.rs`,
+  `src-tauri/src/contract_tests.rs`) construisent un exemple de chaque DTO avec tous ses champs et en tirent des
+  modules TypeScript (`src/testing/contract/engine.samples.ts`, `app.samples.ts`) dans lesquels chaque exemple doit
+  satisfaire son type (`satisfies`). Compiler les tests du frontend vérifie ainsi les deux sens – un champ que le type
+  ne connaît pas, un champ obligatoire manquant. Les modules sont versionnés ; les tests Rust échouent s’ils sont
+  périmés.
+- **TypeScript → Rust :** `src/testing/contract/requests.samples.ts` contient ce que l’interface peut envoyer – un
+  exemple par variante de `Command` (une nouvelle variante ne compile pas sans), les commandes du catalogue d’actions,
+  `Query`, `SaveRequest`, réglages, session, tempo, options d’export. `contract.spec.ts` les écrit dans
+  `src-tauri/core/testdata/contract/requests.json` ; les tests Rust lisent chaque entrée dans son type et la
+  resérialisent – un champ inconnu de Rust serait sinon abandonné en silence.
+- **Codes d’erreur :** chaque `FsErrorCode` est connu du frontend et possède son propre texte dans les six langues.
+- **Après modification d’un DTO :** `pnpm contract:update`, puis `pnpm check`. Un nouveau DTO ou une nouvelle
+  commande reçoit un exemple.
+
+Les tests aléatoires (`ed-core/src/random_tests.rs`) tournent avec `cargo test` : éditions contre une simple chaîne,
+commandes d’éditeur aléatoires, chargement et enregistrement d’octets aléatoires et de textes dans chaque encodage,
+recherche contre `regex`, tri contre `sort`. Un échec affiche sa graine (`ED_RANDOM_SEED=<n>` le rejoue). Chaque
+semaine en CI : `random_many` et une mesure avec des limites larges (`ED_MEASURE_LIMITS=1`).
+
+**Octets exacts (035) :** pour les encodages hérités multi-octets (Shift_JIS, EUC-JP, EUC-KR, GBK, gb18030, Big5), le
+chargement réencode chaque bloc décodé et le compare au fichier. Un fichier deviné comme GBK que seul gb18030
+reproduit est ouvert en gb18030 ; si aucun encodage ne reproduit les octets (un caractère que l’encodage connaît
+sous deux séquences d’octets), `DocInfo.inexactEncoding` est positionné et l’enregistrement demande d’abord.
+
 ## Ce que l’enregistrement conserve (033)
 
 Enregistrer écrit le nouveau contenu complet dans un fichier temporaire à côté de la cible

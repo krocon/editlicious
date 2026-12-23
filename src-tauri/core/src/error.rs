@@ -67,6 +67,41 @@ pub enum FsErrorCode {
     WriteInterrupted,
 }
 
+impl FsErrorCode {
+    /// Every code – for the contract tests (design 035): each one must be known to the
+    /// frontend. The test `all_lists_every_code` fails to compile when a new code is missing.
+    pub const ALL: &'static [FsErrorCode] = &[
+        FsErrorCode::NotFound,
+        FsErrorCode::PermissionDenied,
+        FsErrorCode::NotADirectory,
+        FsErrorCode::IsADirectory,
+        FsErrorCode::InvalidPath,
+        FsErrorCode::Io,
+        FsErrorCode::UnknownDocument,
+        FsErrorCode::BinaryFile,
+        FsErrorCode::FileTooLarge,
+        FsErrorCode::UnsupportedEncoding,
+        FsErrorCode::UnmappableCharacter,
+        FsErrorCode::SelectionTooLarge,
+        FsErrorCode::InvalidEdit,
+        FsErrorCode::Cancelled,
+        FsErrorCode::InvalidMenu,
+        FsErrorCode::InvalidSearch,
+        FsErrorCode::NotAFile,
+        FsErrorCode::ChangedOnDisk,
+        FsErrorCode::DocumentEdited,
+        FsErrorCode::RecordingInvalid,
+        FsErrorCode::RecordingUnsupported,
+        FsErrorCode::PlaybackRunning,
+        FsErrorCode::NoRecording,
+        FsErrorCode::RevisionConflict,
+        FsErrorCode::InvalidRequest,
+        FsErrorCode::FfmpegMissing,
+        FsErrorCode::ReadOnly,
+        FsErrorCode::WriteInterrupted,
+    ];
+}
+
 /// The one error type every command returns.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FsError {
@@ -108,6 +143,50 @@ impl std::error::Error for FsError {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn all_lists_every_code() {
+        // one pattern per code: a new code does not compile here until it is added – then add
+        // it to `ALL` as well (the count below says when that was forgotten)
+        let mut seen = 0;
+        for code in FsErrorCode::ALL {
+            match code {
+                FsErrorCode::NotFound
+                | FsErrorCode::PermissionDenied
+                | FsErrorCode::NotADirectory
+                | FsErrorCode::IsADirectory
+                | FsErrorCode::InvalidPath
+                | FsErrorCode::Io
+                | FsErrorCode::UnknownDocument
+                | FsErrorCode::BinaryFile
+                | FsErrorCode::FileTooLarge
+                | FsErrorCode::UnsupportedEncoding
+                | FsErrorCode::UnmappableCharacter
+                | FsErrorCode::SelectionTooLarge
+                | FsErrorCode::InvalidEdit
+                | FsErrorCode::Cancelled
+                | FsErrorCode::InvalidMenu
+                | FsErrorCode::InvalidSearch
+                | FsErrorCode::NotAFile
+                | FsErrorCode::ChangedOnDisk
+                | FsErrorCode::DocumentEdited
+                | FsErrorCode::RecordingInvalid
+                | FsErrorCode::RecordingUnsupported
+                | FsErrorCode::PlaybackRunning
+                | FsErrorCode::NoRecording
+                | FsErrorCode::RevisionConflict
+                | FsErrorCode::InvalidRequest
+                | FsErrorCode::FfmpegMissing
+                | FsErrorCode::ReadOnly
+                | FsErrorCode::WriteInterrupted => seen += 1,
+            }
+        }
+        assert_eq!(seen, 28);
+        let mut names: Vec<String> = FsErrorCode::ALL.iter().map(|c| format!("{c:?}")).collect();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), 28, "a code is listed twice");
+    }
 
     #[test]
     fn codes_serialise_as_snake_case() {

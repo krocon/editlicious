@@ -84,6 +84,33 @@
 | `playwright` 1.66.1 (dev, Apache-2.0, pinned) | Drives the web component in Chromium, Firefox and WebKit (`scripts/embed-e2e.mjs`) – a worker's origin rules and CSP cannot be tested in jsdom. The pinned version is the key of the browser cache in CI; browsers are downloaded separately | 034 |
 | `@angular/elements` (MIT, same version as Angular) | Exposes the editor component as custom element `<editlicious-editor>` (attributes ↔ inputs, events); only in the `pnpm build:element` bundle, not in the desktop app | 025 |
 
+## Contract between Rust and TypeScript (035)
+
+The DTOs are written by hand on both sides (`model.rs` ↔ `*.models.ts`) and checked by tests:
+
+- **Rust → TypeScript:** the tests `contract_examples_*` (`ed-core/src/contract_tests.rs`, `src-tauri/src/contract_tests.rs`)
+  build one example of every DTO with every field filled and render them as TypeScript modules
+  (`src/testing/contract/engine.samples.ts`, `app.samples.ts`) in which each example must `satisfies` its type.
+  Compiling the frontend tests then checks both directions – a field the type does not know, a required field that
+  is missing. The modules are committed; the Rust tests fail when they are out of date.
+- **TypeScript → Rust:** `src/testing/contract/requests.samples.ts` holds what the UI can send – one example per
+  variant of `Command` (a new variant does not compile without one), the commands of the action catalogue,
+  `Query`, `SaveRequest`, settings, session, tempo, export options. `contract.spec.ts` writes them to
+  `src-tauri/core/testdata/contract/requests.json`; the Rust tests read every entry into its type and serialise it
+  back – a field Rust does not know would otherwise be dropped silently.
+- **Error codes:** every `FsErrorCode` is known to the frontend and has its own text in all six languages.
+- **After changing a DTO:** `pnpm contract:update`, then `pnpm check`. A new DTO or command gets an example.
+
+Random tests (`ed-core/src/random_tests.rs`) run with `cargo test`: edits against a plain string, random editor
+commands, load/save of random bytes and of texts in every encoding, search against `regex`, sorting against `sort`.
+A failure prints its seed (`ED_RANDOM_SEED=<n>` repeats it). Weekly in CI: `random_many` and a measuring run with
+generous limits (`ED_MEASURE_LIMITS=1`).
+
+**Exact bytes (035):** for the multi-byte legacy encodings (Shift_JIS, EUC-JP, EUC-KR, GBK, gb18030, Big5) loading
+encodes every decoded block again and compares it with the file. A file guessed as GBK that only gb18030 reproduces
+is opened as gb18030; if no encoding reproduces the bytes (a character the encoding knows under two byte sequences),
+`DocInfo.inexactEncoding` is set and saving asks first.
+
 ## What saving keeps (033)
 
 Saving writes the complete new content to a temp file next to the target

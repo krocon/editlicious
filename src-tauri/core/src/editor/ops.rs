@@ -197,35 +197,55 @@ pub fn first_number(s: &str) -> Option<f64> {
 
 /// Sorts lines (stable) as the options say.
 pub fn sort_lines<S: AsRef<str>>(lines: &mut Vec<S>, o: SortOptions) {
+    // descending is the order turned around, not the result: lines that compare equal (the
+    // same number) keep the order they had, so sorting twice is sorting once
+    let dir = |ord: Ordering| if o.descending { ord.reverse() } else { ord };
     match o.mode {
         SortMode::Natural => {
-            lines.sort_unstable_by(|a, b| natural_cmp(a.as_ref(), b.as_ref(), o.ignore_case))
+            lines.sort_unstable_by(|a, b| dir(natural_cmp(a.as_ref(), b.as_ref(), o.ignore_case)))
         }
         SortMode::Text => {
-            lines.sort_unstable_by(|a, b| text_cmp(a.as_ref(), b.as_ref(), o.ignore_case))
+            lines.sort_unstable_by(|a, b| dir(text_cmp(a.as_ref(), b.as_ref(), o.ignore_case)))
         }
         SortMode::Numeric => {
             let mut keyed: Vec<(Option<f64>, S)> = lines
                 .drain(..)
                 .map(|l| (first_number(l.as_ref()), l))
                 .collect();
-            keyed.sort_by(|a, b| match (a.0, b.0) {
-                (Some(x), Some(y)) => x.partial_cmp(&y).unwrap_or(Ordering::Equal),
-                (Some(_), None) => Ordering::Less,
-                (None, Some(_)) => Ordering::Greater,
-                (None, None) => Ordering::Equal,
+            keyed.sort_by(|a, b| {
+                dir(match (a.0, b.0) {
+                    (Some(x), Some(y)) => x.partial_cmp(&y).unwrap_or(Ordering::Equal),
+                    (Some(_), None) => Ordering::Less,
+                    (None, Some(_)) => Ordering::Greater,
+                    (None, None) => Ordering::Equal,
+                })
             });
             lines.extend(keyed.into_iter().map(|(_, l)| l));
         }
     }
-    if o.descending {
-        lines.reverse();
-    }
     if o.unique {
-        if o.ignore_case {
-            lines.dedup_by(|a, b| lower_cmp(a.as_ref(), b.as_ref()) == Ordering::Equal);
+        let same = |a: &str, b: &str| {
+            if o.ignore_case {
+                lower_cmp(a, b) == Ordering::Equal
+            } else {
+                a == b
+            }
+        };
+        if o.mode == SortMode::Numeric {
+            // equal lines need not be neighbours here (the same number, another text between
+            // them): the first of each stays
+            let mut seen = std::collections::HashSet::new();
+            lines.retain(|l| {
+                let l = l.as_ref();
+                seen.insert(if o.ignore_case {
+                    l.chars().flat_map(char::to_lowercase).collect()
+                } else {
+                    l.to_owned()
+                })
+            });
         } else {
-            lines.dedup_by(|a, b| a.as_ref() == b.as_ref());
+            // text and natural order are total: equal lines are neighbours
+            lines.dedup_by(|a, b| same(a.as_ref(), b.as_ref()));
         }
     }
 }
@@ -553,19 +573,45 @@ impl Session {
 
     /// Case of every selection, or of the word at a caret.
     pub(super) fn change_case(&mut self, how: CaseChange) -> Result<(), FsError> {
+        // what each cursor means: its selection, or the word at the caret. Two carets in one
+        // word (or a caret in a word a selection reaches into) mean the same text once.
+        let mut ranges: Vec<(Pos, Pos, bool)> = self
+            .cursors
+            .iter()
+            .map(|c| {
+                if c.is_empty() {
+                    let (a, b) = self.word_at(c.head);
+                    (a, b, true)
+                } else {
+                    (c.start(), c.end(), false)
+                }
+            })
+            .collect();
+        ranges.sort_by_key(|r| (r.0, r.1));
+        let mut merged: Vec<(Pos, Pos, bool)> = Vec::with_capacity(ranges.len());
+        for r in ranges {
+            match merged.last_mut() {
+                Some(last) if r.0 < last.1 || (r.0 == last.0 && r.1 == last.1) => {
+                    last.1 = last.1.max(r.1);
+                    last.2 = false;
+                }
+                _ => merged.push(r),
+            }
+        }
         let mut changes = Vec::new();
         let mut after = Vec::new();
-        for c in self.cursors.clone() {
-            let (a, b) = if c.is_empty() {
-                self.word_at(c.head)
-            } else {
-                (c.start(), c.end())
-            };
+        for (a, b, caret) in merged {
             let text = self.doc.text(a, b)?;
             let new = change_case(&text, how);
             if a.line == b.line && new.chars().count() == text.chars().count() {
-                after.push(if c.is_empty() {
-                    c.sel()
+                after.push(if caret {
+                    // the caret stays where it was in its word
+                    let at = self
+                        .cursors
+                        .iter()
+                        .find(|c| c.is_empty() && c.head >= a && c.head <= b)
+                        .map_or(a, |c| c.head);
+                    Sel::caret(at)
                 } else {
                     Sel { anchor: a, head: b }
                 });
@@ -843,7 +889,8 @@ impl Session {
             (line.floor() as usize).min(last)
         };
         self.apply_block(Block {
-            anchor_line: from.0,
+            // the line the block started on may be gone (a key while the mouse was down)
+            anchor_line: from.0.min(last),
             anchor_cell: from.1,
             head_line,
             head_cell: cell.max(0.0).round() as usize,

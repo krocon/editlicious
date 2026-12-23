@@ -25,6 +25,7 @@ export function docInfo(over: Partial<DocInfo> = {}): DocInfo {
     lineEnding: 'lf',
     mixedLineEndings: false,
     decodeErrors: false,
+    inexactEncoding: false,
     lineCount: 1,
     charCount: 0,
     fileSize: 0,

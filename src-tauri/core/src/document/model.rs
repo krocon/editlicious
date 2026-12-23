@@ -63,6 +63,9 @@ pub struct DocInfo {
     pub mixed_line_endings: bool,
     /// Characters were replaced by U+FFFD while decoding – saving would not give the old bytes back.
     pub decode_errors: bool,
+    /// The encoding would write this text with other bytes than the file has – also where
+    /// nothing was changed (two byte sequences for one character; design 035 E9). Saving asks.
+    pub inexact_encoding: bool,
     pub line_count: usize,
     pub char_count: usize,
     /// Size of the file on disk when loaded/saved (0 for new documents).
@@ -143,7 +146,7 @@ pub struct EditResult {
     pub selections: Vec<Sel>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct SaveRequest {
     /// Save under this path ("Save as"); `None` = the document's own path.

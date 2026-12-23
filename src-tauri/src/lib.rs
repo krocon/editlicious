@@ -21,6 +21,8 @@ pub mod about;
 pub mod app_menu;
 pub mod commands;
 pub mod config_file;
+#[cfg(test)]
+mod contract_tests;
 pub use ed_core::{document, editor, error, highlight, search};
 pub mod export;
 pub mod fs_atomic;

@@ -10,7 +10,7 @@ pub mod expand;
 pub mod hints;
 pub mod layout;
 pub mod model;
-mod ops;
+pub(crate) mod ops;
 pub mod playback;
 pub mod recording;
 pub mod script;
@@ -1324,11 +1324,14 @@ impl Session {
 
     fn drag_to(&mut self, line: f64, cell: f64) {
         let p = self.pos_at(line, cell);
-        let origin = self.drag.unwrap_or(DragOrigin {
+        let mut origin = self.drag.unwrap_or(DragOrigin {
             count: 1,
             from: self.primary().anchor,
             to: self.primary().anchor,
         });
+        // the text may have got shorter since the mouse went down (a key meanwhile)
+        origin.from = self.doc.clamp(origin.from);
+        origin.to = self.doc.clamp(origin.to);
         let (from, to) = match origin.count {
             2 => self.word_at(p),
             3 => self.line_range(p.line),
@@ -1381,6 +1384,7 @@ impl Session {
         if changes.is_empty() {
             return Ok(());
         }
+        let changes = self.merge_overlapping(changes);
         let sels = self.doc.apply(EditRequest {
             changes,
             kind,
@@ -1389,6 +1393,32 @@ impl Session {
         })?;
         self.cursors_from(sels);
         Ok(())
+    }
+
+    /// Changes of several cursors that overlap become one (found by the random tests, design
+    /// 035): a caret right behind a selection and Backspace, two carets in a word and "delete
+    /// word". The document refuses overlapping changes – the key would do nothing at all.
+    fn merge_overlapping(&self, mut changes: Vec<Change>) -> Vec<Change> {
+        if changes.len() < 2 {
+            return changes;
+        }
+        for c in &mut changes {
+            if c.to < c.from {
+                std::mem::swap(&mut c.from, &mut c.to);
+            }
+        }
+        changes.sort_by_key(|c| (c.from, c.to));
+        let mut out: Vec<Change> = Vec::with_capacity(changes.len());
+        for c in changes {
+            match out.last_mut() {
+                Some(last) if c.from < last.to => {
+                    last.to = last.to.max(c.to);
+                    last.text.push_str(&c.text);
+                }
+                _ => out.push(c),
+            }
+        }
+        out
     }
 
     fn insert(&mut self, text: &str, kind: EditKind) -> Result<(), FsError> {

@@ -1,0 +1,943 @@
+{
+  "commands": [
+    {
+      "type": "frame"
+    },
+    {
+      "type": "resize",
+      "lines": 40.5,
+      "cols": 120
+    },
+    {
+      "type": "configure",
+      "tabWidth": 8,
+      "insertSpaces": true,
+      "detect": true,
+      "wrap": true,
+      "colors": true,
+      "expandWeights": {
+        "_": 1,
+        "space": 4
+      },
+      "math": {
+        "hints": true,
+        "suggest": true,
+        "decimals": 2,
+        "comma": true
+      },
+      "words": {
+        "auto": true,
+        "keywords": true
+      }
+    },
+    {
+      "type": "setLineEnding",
+      "lineEnding": "crlf"
+    },
+    {
+      "type": "copyHtml",
+      "lineNumbers": true,
+      "styles": [
+        "color:#000",
+        "color:#a00"
+      ],
+      "base": "font-family:monospace",
+      "gutter": "color:#888",
+      "markers": [
+        "#ff0",
+        "#0ff"
+      ],
+      "background": "#fff"
+    },
+    {
+      "type": "scroll",
+      "lines": 3,
+      "cells": -2
+    },
+    {
+      "type": "scrollTo",
+      "top": 12.5,
+      "left": 4
+    },
+    {
+      "type": "move",
+      "to": "wordRight",
+      "select": true
+    },
+    {
+      "type": "selectAll"
+    },
+    {
+      "type": "goTo",
+      "line": 10,
+      "ch": 2,
+      "select": true
+    },
+    {
+      "type": "click",
+      "line": 4.5,
+      "cell": 7.2,
+      "count": 2,
+      "extend": true,
+      "add": true
+    },
+    {
+      "type": "drag",
+      "line": 5,
+      "cell": 9,
+      "column": true
+    },
+    {
+      "type": "type",
+      "text": "ä"
+    },
+    {
+      "type": "insert",
+      "text": "two\nlines"
+    },
+    {
+      "type": "newline"
+    },
+    {
+      "type": "backspace"
+    },
+    {
+      "type": "delete"
+    },
+    {
+      "type": "deleteWordLeft"
+    },
+    {
+      "type": "deleteWordRight"
+    },
+    {
+      "type": "indent"
+    },
+    {
+      "type": "outdent"
+    },
+    {
+      "type": "toggleOverwrite"
+    },
+    {
+      "type": "undo"
+    },
+    {
+      "type": "redo"
+    },
+    {
+      "type": "copy"
+    },
+    {
+      "type": "cut"
+    },
+    {
+      "type": "paste"
+    },
+    {
+      "type": "find",
+      "query": {
+        "pattern": "fo+",
+        "regex": true,
+        "caseSensitive": true,
+        "wholeWord": true
+      },
+      "backwards": true,
+      "incremental": true
+    },
+    {
+      "type": "clearSearch"
+    },
+    {
+      "type": "replace",
+      "query": {
+        "pattern": "fo+",
+        "regex": true,
+        "caseSensitive": true,
+        "wholeWord": true
+      },
+      "replacement": "$1"
+    },
+    {
+      "type": "replaceAll",
+      "query": {
+        "pattern": "fo+",
+        "regex": true,
+        "caseSensitive": true,
+        "wholeWord": true
+      },
+      "replacement": ""
+    },
+    {
+      "type": "sortLines",
+      "options": {
+        "descending": true,
+        "mode": "numeric",
+        "ignoreCase": true,
+        "unique": true
+      }
+    },
+    {
+      "type": "changeCase",
+      "to": "title"
+    },
+    {
+      "type": "duplicateLines"
+    },
+    {
+      "type": "deleteLines"
+    },
+    {
+      "type": "moveLines",
+      "up": true
+    },
+    {
+      "type": "joinLines"
+    },
+    {
+      "type": "trimTrailingWhitespace"
+    },
+    {
+      "type": "convertIndentation",
+      "spaces": true
+    },
+    {
+      "type": "blockMove",
+      "dx": -1,
+      "dy": 2
+    },
+    {
+      "type": "addNextOccurrence"
+    },
+    {
+      "type": "singleCursor"
+    },
+    {
+      "type": "toggleMarker"
+    },
+    {
+      "type": "clearMarkers"
+    },
+    {
+      "type": "setLanguage",
+      "name": "Rust"
+    },
+    {
+      "type": "select",
+      "sels": [
+        {
+          "anchor": {
+            "line": 1,
+            "ch": 0
+          },
+          "head": {
+            "line": 3,
+            "ch": 7
+          }
+        },
+        {
+          "anchor": {
+            "line": 3,
+            "ch": 7
+          },
+          "head": {
+            "line": 3,
+            "ch": 7
+          }
+        }
+      ]
+    },
+    {
+      "type": "convertColor"
+    },
+    {
+      "type": "setMarker",
+      "colour": 3
+    },
+    {
+      "type": "markerStep",
+      "backwards": true
+    },
+    {
+      "type": "setMarkers",
+      "words": [
+        "row",
+        null
+      ]
+    },
+    {
+      "type": "complete"
+    },
+    {
+      "type": "applyCompletion",
+      "index": 2
+    },
+    {
+      "type": "closeCompletion"
+    },
+    {
+      "type": "evaluate"
+    },
+    {
+      "type": "copyResult"
+    },
+    {
+      "type": "setReadOnly",
+      "readOnly": true
+    },
+    {
+      "type": "setDecorations",
+      "owner": "lint",
+      "items": [
+        {
+          "from": {
+            "line": 1,
+            "ch": 0
+          },
+          "to": {
+            "line": 3,
+            "ch": 7
+          },
+          "severity": "warning",
+          "message": "unused",
+          "gutter": "!",
+          "line": true,
+          "onEdit": "remove"
+        }
+      ]
+    },
+    {
+      "type": "clearDecorations",
+      "owner": "lint"
+    },
+    {
+      "type": "decorationStep",
+      "backwards": true,
+      "owner": "lint"
+    },
+    {
+      "type": "insertSnippet",
+      "template": "SELECT ${1:*} FROM $0",
+      "from": {
+        "line": 1,
+        "ch": 0
+      },
+      "to": {
+        "line": 3,
+        "ch": 7
+      },
+      "vars": {
+        "DATE": "2026-12-23"
+      }
+    },
+    {
+      "type": "replaceRange",
+      "from": {
+        "line": 1,
+        "ch": 0
+      },
+      "to": {
+        "line": 3,
+        "ch": 7
+      },
+      "text": "x",
+      "caret": true
+    },
+    {
+      "type": "toggleComment"
+    },
+    {
+      "type": "setLineComment",
+      "marks": [
+        "//",
+        "#"
+      ]
+    },
+    {
+      "type": "configure"
+    },
+    {
+      "type": "copyHtml",
+      "lineNumbers": false,
+      "styles": [],
+      "base": "",
+      "gutter": ""
+    },
+    {
+      "type": "scrollTo"
+    },
+    {
+      "type": "move",
+      "to": "left"
+    },
+    {
+      "type": "goTo",
+      "line": 0,
+      "ch": 0
+    },
+    {
+      "type": "click",
+      "line": 0,
+      "cell": 0
+    },
+    {
+      "type": "drag",
+      "line": 0,
+      "cell": 0
+    },
+    {
+      "type": "find",
+      "query": {
+        "pattern": "fo+",
+        "regex": true,
+        "caseSensitive": true,
+        "wholeWord": true
+      }
+    },
+    {
+      "type": "sortLines",
+      "options": {}
+    },
+    {
+      "type": "setLanguage",
+      "name": null
+    },
+    {
+      "type": "markerStep"
+    },
+    {
+      "type": "setDecorations",
+      "owner": "lint",
+      "items": [
+        {
+          "from": {
+            "line": 3,
+            "ch": 7
+          },
+          "to": {
+            "line": 3,
+            "ch": 7
+          }
+        }
+      ]
+    },
+    {
+      "type": "clearDecorations"
+    },
+    {
+      "type": "clearDecorations",
+      "owner": null
+    },
+    {
+      "type": "decorationStep"
+    },
+    {
+      "type": "insertSnippet",
+      "template": "x"
+    },
+    {
+      "type": "replaceRange",
+      "from": {
+        "line": 3,
+        "ch": 7
+      },
+      "to": {
+        "line": 3,
+        "ch": 7
+      },
+      "text": ""
+    },
+    {
+      "type": "setLineComment",
+      "marks": null
+    }
+  ],
+  "actionCommands": [
+    {
+      "type": "undo"
+    },
+    {
+      "type": "redo"
+    },
+    {
+      "type": "cut"
+    },
+    {
+      "type": "copy"
+    },
+    {
+      "type": "paste"
+    },
+    {
+      "type": "selectAll"
+    },
+    {
+      "type": "indent"
+    },
+    {
+      "type": "outdent"
+    },
+    {
+      "type": "newline"
+    },
+    {
+      "type": "backspace"
+    },
+    {
+      "type": "delete"
+    },
+    {
+      "type": "deleteWordLeft"
+    },
+    {
+      "type": "deleteWordRight"
+    },
+    {
+      "type": "toggleOverwrite"
+    },
+    {
+      "type": "scroll",
+      "lines": -1,
+      "cells": 0
+    },
+    {
+      "type": "scroll",
+      "lines": 1,
+      "cells": 0
+    },
+    {
+      "type": "sortLines",
+      "options": {
+        "ignoreCase": true
+      }
+    },
+    {
+      "type": "sortLines",
+      "options": {
+        "descending": true,
+        "ignoreCase": true
+      }
+    },
+    {
+      "type": "sortLines",
+      "options": {
+        "mode": "numeric"
+      }
+    },
+    {
+      "type": "sortLines",
+      "options": {
+        "ignoreCase": false,
+        "unique": true
+      }
+    },
+    {
+      "type": "changeCase",
+      "to": "toggle"
+    },
+    {
+      "type": "changeCase",
+      "to": "upper"
+    },
+    {
+      "type": "changeCase",
+      "to": "lower"
+    },
+    {
+      "type": "changeCase",
+      "to": "title"
+    },
+    {
+      "type": "duplicateLines"
+    },
+    {
+      "type": "deleteLines"
+    },
+    {
+      "type": "moveLines",
+      "up": true
+    },
+    {
+      "type": "moveLines",
+      "up": false
+    },
+    {
+      "type": "joinLines"
+    },
+    {
+      "type": "toggleComment"
+    },
+    {
+      "type": "trimTrailingWhitespace"
+    },
+    {
+      "type": "convertIndentation",
+      "spaces": true
+    },
+    {
+      "type": "convertIndentation",
+      "spaces": false
+    },
+    {
+      "type": "addNextOccurrence"
+    },
+    {
+      "type": "toggleMarker"
+    },
+    {
+      "type": "convertColor"
+    },
+    {
+      "type": "complete"
+    },
+    {
+      "type": "evaluate"
+    },
+    {
+      "type": "copyResult"
+    },
+    {
+      "type": "clearMarkers"
+    },
+    {
+      "type": "markerStep"
+    },
+    {
+      "type": "markerStep",
+      "backwards": true
+    },
+    {
+      "type": "decorationStep"
+    },
+    {
+      "type": "decorationStep",
+      "backwards": true
+    },
+    {
+      "type": "setMarker",
+      "colour": 0
+    },
+    {
+      "type": "setMarker",
+      "colour": 1
+    },
+    {
+      "type": "setMarker",
+      "colour": 2
+    },
+    {
+      "type": "setMarker",
+      "colour": 3
+    },
+    {
+      "type": "setMarker",
+      "colour": 4
+    },
+    {
+      "type": "setMarker",
+      "colour": 5
+    },
+    {
+      "type": "setMarker",
+      "colour": 6
+    },
+    {
+      "type": "setMarker",
+      "colour": 7
+    },
+    {
+      "type": "setMarker",
+      "colour": 8
+    },
+    {
+      "type": "setMarker",
+      "colour": 9
+    },
+    {
+      "type": "blockMove",
+      "dx": -1,
+      "dy": 0
+    },
+    {
+      "type": "blockMove",
+      "dx": 1,
+      "dy": 0
+    },
+    {
+      "type": "blockMove",
+      "dx": 0,
+      "dy": -1
+    },
+    {
+      "type": "blockMove",
+      "dx": 0,
+      "dy": 1
+    },
+    {
+      "type": "move",
+      "to": "left",
+      "select": false
+    },
+    {
+      "type": "move",
+      "to": "left",
+      "select": true
+    },
+    {
+      "type": "move",
+      "to": "right",
+      "select": false
+    },
+    {
+      "type": "move",
+      "to": "right",
+      "select": true
+    },
+    {
+      "type": "move",
+      "to": "up",
+      "select": false
+    },
+    {
+      "type": "move",
+      "to": "up",
+      "select": true
+    },
+    {
+      "type": "move",
+      "to": "down",
+      "select": false
+    },
+    {
+      "type": "move",
+      "to": "down",
+      "select": true
+    },
+    {
+      "type": "move",
+      "to": "wordLeft",
+      "select": false
+    },
+    {
+      "type": "move",
+      "to": "wordLeft",
+      "select": true
+    },
+    {
+      "type": "move",
+      "to": "wordRight",
+      "select": false
+    },
+    {
+      "type": "move",
+      "to": "wordRight",
+      "select": true
+    },
+    {
+      "type": "move",
+      "to": "lineStart",
+      "select": false
+    },
+    {
+      "type": "move",
+      "to": "lineStart",
+      "select": true
+    },
+    {
+      "type": "move",
+      "to": "lineEnd",
+      "select": false
+    },
+    {
+      "type": "move",
+      "to": "lineEnd",
+      "select": true
+    },
+    {
+      "type": "move",
+      "to": "pageUp",
+      "select": false
+    },
+    {
+      "type": "move",
+      "to": "pageUp",
+      "select": true
+    },
+    {
+      "type": "move",
+      "to": "pageDown",
+      "select": false
+    },
+    {
+      "type": "move",
+      "to": "pageDown",
+      "select": true
+    },
+    {
+      "type": "move",
+      "to": "docStart",
+      "select": false
+    },
+    {
+      "type": "move",
+      "to": "docStart",
+      "select": true
+    },
+    {
+      "type": "move",
+      "to": "docEnd",
+      "select": false
+    },
+    {
+      "type": "move",
+      "to": "docEnd",
+      "select": true
+    }
+  ],
+  "queries": [
+    {
+      "pattern": "fo+",
+      "regex": true,
+      "caseSensitive": true,
+      "wholeWord": true
+    },
+    {
+      "pattern": "",
+      "regex": false,
+      "caseSensitive": false,
+      "wholeWord": false
+    }
+  ],
+  "saveRequests": [
+    {},
+    {
+      "path": "/home/me/copy.txt",
+      "encoding": "UTF-16LE",
+      "bom": true,
+      "force": true
+    }
+  ],
+  "tempos": [
+    {
+      "mode": "original"
+    },
+    {
+      "mode": "instant"
+    },
+    {
+      "mode": "factor",
+      "factor": 2.5
+    },
+    {
+      "mode": "even",
+      "ms": 40
+    },
+    {
+      "mode": "human",
+      "cpm": 320,
+      "seed": 7,
+      "typos": 0.02
+    }
+  ],
+  "playbackSources": [
+    {
+      "kind": "path",
+      "path": "/home/me/demo.edscript"
+    },
+    {
+      "kind": "last"
+    }
+  ],
+  "exportOptions": [
+    {
+      "path": "/home/me/out.mp4",
+      "width": 1920,
+      "height": 1080,
+      "theme": "night"
+    },
+    {
+      "path": "/home/me/out.mp4",
+      "width": 1280,
+      "height": 720,
+      "fps": 30,
+      "theme": "paper",
+      "fontSize": 18,
+      "chrome": "mac",
+      "best": true,
+      "tempo": {
+        "mode": "human",
+        "cpm": 320,
+        "seed": 7,
+        "typos": 0.02
+      },
+      "ffmpeg": "/usr/local/bin/ffmpeg"
+    }
+  ],
+  "settings": {
+    "version": 1,
+    "language": "pl",
+    "scheme": "moss",
+    "fontFamily": "JetBrains Mono",
+    "fontSize": 17,
+    "tabWidth": 8,
+    "indentWith": "tabs",
+    "lineNumbers": "relative",
+    "indentGuides": false,
+    "highlightCurrentLine": false,
+    "showTabs": false,
+    "newLineEnding": "crlf",
+    "restoreSession": false,
+    "menuBar": true,
+    "statusBar": false,
+    "wordWrap": true,
+    "overview": false,
+    "colorSwatches": false,
+    "expandWeights": {
+      "_": 2,
+      "space": 5
+    },
+    "mcp": true,
+    "ffmpegPath": "/usr/local/bin/ffmpeg",
+    "mathHints": false,
+    "mathSuggest": false,
+    "mathDecimals": 3,
+    "decimalSeparator": "comma",
+    "wordSuggest": true,
+    "keywordSuggest": false
+  },
+  "session": {
+    "version": 1,
+    "files": [
+      {
+        "path": "/home/me/notes.txt",
+        "line": 12,
+        "ch": 3,
+        "top": 4.5,
+        "markers": [
+          "row",
+          null
+        ],
+        "encoding": "windows-1251",
+        "asText": true
+      },
+      {
+        "path": "/home/me/plain.txt",
+        "line": 0,
+        "ch": 0,
+        "top": 0
+      }
+    ],
+    "active": 1,
+    "recent": [
+      "/home/me/notes.txt",
+      "/home/me/old.log"
+    ],
+    "tabs": "show",
+    "findHistory": [
+      "fo+"
+    ],
+    "replaceHistory": [
+      "bar"
+    ]
+  }
+}

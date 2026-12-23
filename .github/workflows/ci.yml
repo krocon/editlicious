@@ -89,6 +89,29 @@ jobs:
       - name: End-to-end (own and other origin, strict CSP, the demo page)
         run: pnpm element:e2e
 
+  # Once a week (and when started by hand): what is too long for every push (design 035) –
+  # many random cases against the engine, and a measuring run that fails only when a step is
+  # far slower than it should be.
+  weekly:
+    name: Weekly (random tests, measuring run)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      # a failure prints the seed and the command that runs that one case again
+      - name: Random tests, many cases
+        run: cargo test --manifest-path src-tauri/Cargo.toml -p ed-core --release --locked -- --ignored --nocapture random_many
+      - name: Measuring run (100 MB) with limits
+        env:
+          ED_MEASURE_MB: 100
+          ED_MEASURE_LIMITS: 1
+        run: cargo test --manifest-path src-tauri/Cargo.toml -p ed-core --release --locked -- --ignored --nocapture --test-threads 1 measure_013
+
   rust:
     name: Rust (${{ matrix.label }})
     strategy:

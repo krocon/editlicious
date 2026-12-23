@@ -258,6 +258,25 @@ describe('DocumentsStore', () => {
     expect(store.message()).toContain('incomplete');
   });
 
+  it('asks before saving a file whose bytes the encoding would change (design 035)', async () => {
+    const { store, api, answers, asked } = setup();
+    await store.start();
+    await store.openPaths(['/j/nec.txt']);
+    const d = store.active()!;
+    const info = { ...d.info, encoding: 'Shift_JIS', inexactEncoding: true };
+    store.onFrame(textFrame(['≒'], { info }));
+    answers.push('cancel');
+    expect(await store.save()).toBe(false);
+    expect(asked).toEqual(['Bytes would change']);
+    expect(api.saved.length).toBe(0);
+    answers.push('save');
+    expect(await store.save()).toBe(true);
+    // asked once per document
+    store.onFrame(textFrame(['≒'], { info }));
+    expect(await store.save()).toBe(true);
+    expect(asked.length).toBe(2);
+  });
+
   describe('files that do not look like text (design 032)', () => {
     it('asks and opens as text, with an encoding, or not at all', async () => {
       const { store, api, answers, asked, picks, picked } = setup();

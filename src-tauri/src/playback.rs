@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 pub const MAX_FILE_BYTES: u64 = 64 << 20;
 
 /// What to play: a file or the last recording of the document.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Source {
     Path { path: String },

@@ -2,44 +2,135 @@
 //!
 //! ```text
 //! cd src-tauri && cargo test -p ed-core --release -- --ignored --nocapture --test-threads 1 measure_013
-//! ED_MEASURE_MB=1000 …   (size of the big file, default 1000 MB)
+//! ED_MEASURE_MB=1000 …   (size of the big file, default 1000 MB; any size runs through)
+//! ED_MEASURE_LIMITS=1 …  (fail when a step is far slower than it should be – weekly in CI)
 //! ```
 //!
 //! Every step goes through the same session commands as the app; memory is the resident set of
-//! the test process (Linux).
+//! the test process (Linux: /proc, other Unix: `ps` and `getrusage`, Windows: not shown).
 
 use crate::document::Document;
 use crate::document::load::load_file;
 use crate::document::model::{LineEnding, SaveRequest};
 use crate::editor::model::{Command, Motion};
+use crate::editor::ops::MAX_SORT_BYTES;
 use crate::editor::{MemoryClipboard, Session};
 use crate::search::{self, Query};
 use std::io::Write;
 use std::path::Path;
+use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
+/// Resident set now and at its peak, in MB – `None` where the platform does not tell.
+fn memory() -> Option<(u64, u64)> {
+    #[cfg(target_os = "linux")]
+    {
+        let s = std::fs::read_to_string("/proc/self/status").ok()?;
+        let get = |k: &str| {
+            s.lines()
+                .find(|l| l.starts_with(k))
+                .and_then(|l| l.split_whitespace().nth(1))
+                .and_then(|n| n.parse::<u64>().ok())
+                .map(|kb| kb >> 10)
+        };
+        Some((get("VmRSS:")?, get("VmHWM:")?))
+    }
+    #[cfg(all(unix, not(target_os = "linux")))]
+    {
+        // macOS and the BSDs: the peak from getrusage (bytes on macOS, KB elsewhere), the
+        // current size from `ps` (KB)
+        // SAFETY: a zeroed rusage is a valid out value for getrusage
+        let peak = unsafe {
+            let mut u: libc::rusage = std::mem::zeroed();
+            if libc::getrusage(libc::RUSAGE_SELF, &mut u) != 0 {
+                return None;
+            }
+            u.ru_maxrss as u64
+        };
+        let peak = if cfg!(target_os = "macos") {
+            peak >> 20
+        } else {
+            peak >> 10
+        };
+        let out = std::process::Command::new("ps")
+            .args(["-o", "rss=", "-p", &std::process::id().to_string()])
+            .output()
+            .ok()?;
+        let now = String::from_utf8_lossy(&out.stdout)
+            .trim()
+            .parse::<u64>()
+            .ok()?
+            >> 10;
+        Some((now, peak))
+    }
+    #[cfg(not(unix))]
+    {
+        None
+    }
+}
+
 fn rss() -> String {
-    let s = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
-    let get = |k: &str| {
-        s.lines()
-            .find(|l| l.starts_with(k))
-            .and_then(|l| l.split_whitespace().nth(1))
-            .and_then(|n| n.parse::<u64>().ok())
-            .map(|kb| kb >> 10)
-            .unwrap_or(0)
-    };
-    format!("RSS {} MB (peak {} MB)", get("VmRSS:"), get("VmHWM:"))
+    match memory() {
+        Some((now, peak)) => format!("RSS {now} MB (peak {peak} MB)"),
+        None => String::new(),
+    }
+}
+
+/// Generous limits for a run with `ED_MEASURE_MB=100` (design 035 C): milliseconds a step may
+/// take before the weekly run turns red. About ten times what a 2-core CI runner needs, so only
+/// a gross regression trips them (an accidental O(n²), a copy of the whole text per key). Steps
+/// that grow with the file are scaled with its size; the others are fixed. Steps not listed
+/// have no limit (generators, the 100 MB line – its size does not follow `ED_MEASURE_MB`).
+const LIMITS: &[(&str, f64, bool)] = &[
+    ("open", 3_000.0, true),
+    ("first frame", 500.0, false),
+    ("jump to the end", 500.0, false),
+    ("jump to the middle", 500.0, false),
+    ("100 keystrokes in the middle", 5_000.0, false),
+    ("  … same without highlighting", 1_000.0, false),
+    ("find next from the middle", 1_000.0, true),
+    ("count all matches", 2_000.0, true),
+    ("replace all", 3_000.0, true),
+    ("undo replace all", 1_000.0, true),
+    ("save as (atomic)", 10_000.0, true),
+    ("convert line endings to CRLF", 10_000.0, true),
+    ("undo it", 10_000.0, true),
+    ("sort all lines", 20_000.0, true),
+    ("undo the sort", 10_000.0, true),
+    ("end of the line (window)", 500.0, false),
+    ("100 keystrokes at its end", 1_000.0, false),
+    ("find backwards from the end", 5_000.0, false),
+];
+
+/// Steps that were slower than their limit (only filled with `ED_MEASURE_LIMITS`).
+static TOO_SLOW: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn megabytes() -> usize {
+    std::env::var("ED_MEASURE_MB")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1000)
 }
 
 fn step<T>(what: &str, f: impl FnOnce() -> T) -> T {
     let t = Instant::now();
     let r = f();
-    println!(
-        "{what:<44} {:>10.1} ms   {}",
-        t.elapsed().as_secs_f64() * 1e3,
-        rss()
-    );
+    let ms = t.elapsed().as_secs_f64() * 1e3;
+    println!("{what:<44} {ms:>10.1} ms   {}", rss());
+    if std::env::var_os("ED_MEASURE_LIMITS").is_some()
+        && let Some(&(_, limit, grows)) = LIMITS.iter().find(|l| what.starts_with(l.0))
+    {
+        let scale = if grows {
+            (megabytes() as f64 / 100.0).max(1.0)
+        } else {
+            1.0
+        };
+        if ms > limit * scale {
+            let line = format!("{what}: {ms:.0} ms (limit {:.0} ms)", limit * scale);
+            TOO_SLOW.lock().unwrap().push(line);
+        }
+    }
     r
 }
 
@@ -89,10 +180,7 @@ fn write_big(p: &Path, lines: usize) {
 #[test]
 #[ignore]
 fn measure_013() {
-    let mb: usize = std::env::var("ED_MEASURE_MB")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(1000);
+    let mb = megabytes();
     let dir = tempfile::tempdir().unwrap();
     println!(
         "start                                                         {}",
@@ -186,7 +274,9 @@ fn measure_013() {
         )
     });
     step("undo it", || run(&mut s, Command::Undo));
-    step("sort all lines: refused above 512 MB", || {
+    // refused above 512 MB (a notice instead of running out of memory), else sorted
+    let too_large = s.doc.rope().len_bytes() > MAX_SORT_BYTES;
+    step("sort all lines (refused above 512 MB)", || {
         run(&mut s, Command::SelectAll);
         let f = s
             .run(
@@ -196,32 +286,35 @@ fn measure_013() {
                 &mut MemoryClipboard::default(),
             )
             .unwrap();
-        assert_eq!(f.notice.as_deref(), Some("sort_too_large"));
+        let refused = f.notice.as_deref() == Some("sort_too_large");
+        assert_eq!(refused, too_large, "{:?}", f.notice);
     });
-    step("sort 2 M lines (~200 MB)", || {
-        run(
-            &mut s,
-            Command::GoTo {
-                line: 0,
-                ch: 0,
-                select: false,
-            },
-        );
-        run(
-            &mut s,
-            Command::GoTo {
-                line: 2_000_000,
-                ch: 0,
-                select: true,
-            },
-        );
-        run(
-            &mut s,
-            Command::SortLines {
-                options: Default::default(),
-            },
-        )
-    });
+    if too_large {
+        step("sort 2 M lines (~200 MB)", || {
+            run(
+                &mut s,
+                Command::GoTo {
+                    line: 0,
+                    ch: 0,
+                    select: false,
+                },
+            );
+            run(
+                &mut s,
+                Command::GoTo {
+                    line: 2_000_000,
+                    ch: 0,
+                    select: true,
+                },
+            );
+            run(
+                &mut s,
+                Command::SortLines {
+                    options: Default::default(),
+                },
+            )
+        });
+    }
     step("undo the sort", || run(&mut s, Command::Undo));
     drop(s);
     let _ = std::fs::remove_file(&big);
@@ -289,4 +382,11 @@ fn measure_013() {
         )
     });
     step("save", || s.doc.save(&SaveRequest::default()).unwrap());
+
+    let slow = TOO_SLOW.lock().unwrap();
+    assert!(
+        slow.is_empty(),
+        "far slower than expected:\n{}",
+        slow.join("\n")
+    );
 }

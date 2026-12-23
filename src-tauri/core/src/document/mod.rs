@@ -47,6 +47,8 @@ pub struct Document {
     pub line_ending: LineEnding,
     pub mixed_line_endings: bool,
     pub decode_errors: bool,
+    /// Saving as it is would write other bytes than the file has (design 035 E9).
+    pub inexact: bool,
     pub file_size: u64,
     /// mtime of the file when loaded/saved (changes from outside, prompt 004).
     pub disk_mtime: Option<SystemTime>,
@@ -85,6 +87,7 @@ impl Document {
             line_ending,
             mixed_line_endings: false,
             decode_errors: false,
+            inexact: false,
             file_size: 0,
             disk_mtime: None,
             revision: 0,
@@ -116,6 +119,7 @@ impl Document {
         d.bom = l.bom;
         d.mixed_line_endings = l.stats.mixed();
         d.decode_errors = l.decode_errors;
+        d.inexact = l.inexact;
         d.file_size = l.file_size;
         d.disk_mtime = l.mtime;
         d
@@ -176,6 +180,7 @@ impl Document {
             line_ending: self.line_ending,
             mixed_line_endings: self.mixed_line_endings,
             decode_errors: self.decode_errors,
+            inexact_encoding: self.inexact,
             line_count: self.line_count(),
             char_count: self.rope.len_chars(),
             file_size: self.file_size,
@@ -729,6 +734,7 @@ impl Document {
         self.file_size = size;
         self.disk_mtime = mtime;
         self.decode_errors = false;
+        self.inexact = false;
         self.history.seal();
     }
 

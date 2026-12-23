@@ -66,6 +66,35 @@ pub struct Tools {
     pub version: String,
 }
 
+/// What the UI is told (design 016 E8): the payloads of the Tauri events `mcp-<kind>`. The
+/// frontend adds `kind` and gets its `McpEvent` (checked by the contract tests, design 035).
+pub mod payload {
+    use super::{DocInfo, PlaybackEvent};
+    use serde_json::{Value, json};
+
+    pub fn opened(info: &DocInfo, activate: bool) -> Value {
+        json!({ "info": info, "activate": activate })
+    }
+    pub fn activate(id: u64) -> Value {
+        json!({ "id": id })
+    }
+    pub fn changed(id: u64) -> Value {
+        json!({ "id": id })
+    }
+    pub fn action(id: u64, action: &str) -> Value {
+        json!({ "id": id, "action": action })
+    }
+    pub fn recording(id: u64, on: bool) -> Value {
+        json!({ "id": id, "on": on })
+    }
+    pub fn playback(id: u64, event: &PlaybackEvent) -> Value {
+        json!({ "id": id, "event": event })
+    }
+    pub fn status(connections: usize) -> Value {
+        json!({ "connections": connections })
+    }
+}
+
 fn bad(msg: impl Into<String>) -> FsError {
     FsError::new(FsErrorCode::InvalidRequest, msg, None)
 }

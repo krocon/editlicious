@@ -3219,3 +3219,181 @@ fn nul_characters_are_shown_found_and_copied() {
     assert_eq!(clip.0.as_deref(), Some("log\0\0line\nnext\0\n"));
     assert_eq!(text(&s), "log\0\0line\nnext\0\n");
 }
+
+/// Found by the random tests (design 035): the mouse went down, the text got shorter by a key,
+/// the mouse moved on – the selection started where no text was any more.
+#[test]
+fn a_drag_after_the_text_got_shorter_stays_inside_the_text() {
+    let mut s = session("a long first line\nsecond");
+    run(
+        &mut s,
+        Command::Click {
+            line: 0.0,
+            cell: 15.0,
+            count: 1,
+            extend: false,
+            add: false,
+        },
+    );
+    run(&mut s, Command::SelectAll);
+    run(&mut s, Command::Type { text: "x".into() });
+    let f = run(
+        &mut s,
+        Command::Drag {
+            line: 0.0,
+            cell: 1.0,
+            column: false,
+        },
+    );
+    for c in s.cursors() {
+        for p in [c.anchor, c.head] {
+            assert!(p.line == 0 && p.ch <= 1, "{p:?}");
+        }
+    }
+    assert_eq!((f.anchor_line, f.anchor_ch), (0, 1));
+}
+
+/// Found by the random tests (design 035): descending was "ascending, then turned around" –
+/// lines with the same number changed places every time the lines were sorted again.
+#[test]
+fn sorting_descending_twice_is_sorting_once() {
+    let numeric = SortOptions {
+        descending: true,
+        mode: SortMode::Numeric,
+        ..Default::default()
+    };
+    let mut lines = vec!["2 b", "1 x", "2 a", "no number", "2 c", "none either"];
+    super::ops::sort_lines(&mut lines, numeric);
+    // equal numbers keep the order they had
+    assert_eq!(
+        lines,
+        ["no number", "none either", "2 b", "2 a", "2 c", "1 x"]
+    );
+    let once = lines.clone();
+    super::ops::sort_lines(&mut lines, numeric);
+    assert_eq!(lines, once);
+}
+
+/// The same for a block selection (design 035): its origin line may be gone.
+#[test]
+fn a_block_drag_after_lines_were_removed_stays_inside_the_text() {
+    let mut s = session("one\ntwo\nthree\nfour");
+    run(
+        &mut s,
+        Command::Click {
+            line: 3.0,
+            cell: 2.0,
+            count: 1,
+            extend: false,
+            add: false,
+        },
+    );
+    run(&mut s, Command::SelectAll);
+    run(&mut s, Command::Type { text: "x".into() });
+    run(
+        &mut s,
+        Command::Drag {
+            line: 0.0,
+            cell: 5.0,
+            column: true,
+        },
+    );
+    assert_eq!(s.doc.line_count(), 1);
+    for c in s.cursors() {
+        assert!(c.anchor.line == 0 && c.head.line == 0, "{c:?}");
+        assert!(c.anchor.ch <= 1 && c.head.ch <= 1, "{c:?}");
+    }
+}
+
+/// Found by the random tests (design 035): "remove duplicates" only looked at neighbours, and
+/// in numeric order equal lines need not be neighbours.
+#[test]
+fn unique_removes_duplicates_that_are_not_neighbours() {
+    let o = SortOptions {
+        mode: SortMode::Numeric,
+        unique: true,
+        ..Default::default()
+    };
+    let mut lines = vec!["2 b", "2 a", "2 b", "x", "y", "x", "1"];
+    super::ops::sort_lines(&mut lines, o);
+    assert_eq!(lines, ["1", "2 b", "2 a", "x", "y"]);
+    let mut lines = vec!["2 B", "2 a", "2 b", "X", "x"];
+    super::ops::sort_lines(
+        &mut lines,
+        SortOptions {
+            ignore_case: true,
+            ..o
+        },
+    );
+    assert_eq!(lines, ["2 B", "2 a", "X"]);
+}
+
+/// Found by the random tests (design 035): two cursors whose deletions overlap made the whole
+/// key fail with `invalid_edit` – nothing happened.
+#[test]
+fn overlapping_edits_of_several_cursors_are_one_edit() {
+    let sel = |a: usize, b: usize| Cursor {
+        anchor: Pos::new(0, a),
+        head: Pos::new(0, b),
+        goal: None,
+    };
+    // a selection and a caret right behind it: Backspace
+    let mut s = session("x");
+    s.set_cursors(vec![sel(0, 1), sel(1, 1)]);
+    run(&mut s, Command::Backspace);
+    assert_eq!(text(&s), "");
+    assert_eq!(s.cursors().len(), 1);
+    run(&mut s, Command::Undo);
+    assert_eq!(text(&s), "x");
+    // two carets in one word: delete the word to the left
+    let mut s = session("hello world");
+    s.set_cursors(vec![sel(3, 3), sel(5, 5)]);
+    run(&mut s, Command::DeleteWordLeft);
+    assert_eq!(text(&s), " world");
+    // … and to the right
+    let mut s = session("hello world");
+    s.set_cursors(vec![sel(0, 0), sel(2, 2)]);
+    run(&mut s, Command::DeleteWordRight);
+    assert_eq!(text(&s), " world");
+    // overwriting two characters at carets that are one apart
+    let mut s = session("abcdef");
+    s.set_cursors(vec![sel(0, 0), sel(1, 1)]);
+    run(&mut s, Command::ToggleOverwrite);
+    run(&mut s, Command::Type { text: "XY".into() });
+    assert_eq!(text(&s), "XYXYdef");
+}
+
+/// Found by the random tests (design 035): two carets in one word changed its case twice –
+/// overlapping changes, the command failed.
+#[test]
+fn change_case_with_two_carets_in_one_word() {
+    let mut s = session("hello world");
+    let caret = |ch: usize| Cursor::caret(Pos::new(0, ch));
+    s.set_cursors(vec![caret(1), caret(3), caret(8)]);
+    run(
+        &mut s,
+        Command::ChangeCase {
+            to: CaseChange::Upper,
+        },
+    );
+    assert_eq!(text(&s), "HELLO WORLD");
+    // a selection and a caret in the word it ends in
+    let mut s = session("hello world");
+    s.set_cursors(vec![
+        Cursor {
+            anchor: Pos::new(0, 0),
+            head: Pos::new(0, 7),
+            goal: None,
+        },
+        caret(9),
+    ]);
+    run(
+        &mut s,
+        Command::ChangeCase {
+            to: CaseChange::Upper,
+        },
+    );
+    assert_eq!(text(&s), "HELLO WORLD");
+    run(&mut s, Command::Undo);
+    assert_eq!(text(&s), "hello world");
+}

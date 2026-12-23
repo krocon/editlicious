@@ -351,11 +351,13 @@ export class DocumentsStore {
     d: OpenDoc,
     req: { path?: string; encoding?: string; force?: boolean },
   ): Promise<boolean> {
-    // characters that could not be read become “�” on saving (design 013 review #1)
-    if (d.info.decodeErrors && !req.encoding && !this.lossyOk.has(d.id)) {
+    // characters that could not be read become “�” on saving (design 013 review #1); bytes
+    // the encoding writes differently change although nothing was edited (design 035 E9)
+    const lossy = d.info.decodeErrors;
+    if ((lossy || d.info.inexactEncoding) && !req.encoding && !this.lossyOk.has(d.id)) {
       const answer = await this.ask.ask({
-        title: T.lossyTitle,
-        message: T.lossy(d.info.name, d.info.encoding),
+        title: lossy ? T.lossyTitle : T.inexactTitle,
+        message: (lossy ? T.lossy : T.inexact)(d.info.name, d.info.encoding),
         buttons: [
           { id: 'cancel', label: T.cancel },
           { id: 'save', label: T.saveAnyway, primary: true },

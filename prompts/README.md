@@ -64,7 +64,7 @@ Fehler, 035 schafft die Tests, auf die 036–040 bauen; 037 braucht 036, 038 bra
 | 032 | [032-oeffnen-kodierung.md](done/032-oeffnen-kodierung.md) | Öffnen: UTF-16 ohne BOM erkennen, Dateien mit NUL-Bytes öffnen statt ablehnen („Trotzdem öffnen“, „Mit Kodierung öffnen …“), Kodierung an der ersten Nicht-UTF-8-Stelle raten statt im ersten MiB, gewählte Kodierung in der Sitzung merken (Durchsicht Punkte 3, 4) | 002, 004, 010 | S–M | ✅ 23.12.2026 |
 | 033 | [033-speichern-metadaten.md](done/033-speichern-metadaten.md) | Speichern: Dateinamen bis 255 Bytes (kurzer Temp-Name), erweiterte Attribute/Finder-Tags, Erstelldatum und Hardlinks bleiben erhalten, Windows über `ReplaceFileW` (Durchsicht Punkte 2, 6) | 002 | M | ✅ 23.12.2026 |
 | 034 | [034-web-component-cdn.md](done/034-web-component-cdn.md) | Web Component: Start von einer fremden Origin (CDN-Beispiel im README scheitert am Worker), Element-Build und Ende-zu-Ende-Test in der CI, Stand von npm sichtbar, „Current release“ und weitere veraltete Doku-Stellen (Durchsicht Punkte 1, 11) | 025 | M | ✅ 23.12.2026 |
-| 035 | [035-vertrag-zufallstests.md](035-vertrag-zufallstests.md) | Tests: gemeinsame Beispieldaten für Rust-DTOs und TypeScript-Typen (beide Richtungen), Zufallstests für Bearbeiten/Undo, Laden/Speichern, Suchen; `measure_013` läuft mit jeder Größe (Durchsicht Punkt 12) | 002, 003 | M | offen |
+| 035 | [035-vertrag-zufallstests.md](done/035-vertrag-zufallstests.md) | Tests: gemeinsame Beispieldaten für Rust-DTOs und TypeScript-Typen (beide Richtungen), Zufallstests für Bearbeiten/Undo, Laden/Speichern, Suchen; `measure_013` läuft mit jeder Größe (Durchsicht Punkt 12) | 002, 003 | M | ✅ 23.12.2026 |
 | 036 | [036-wiederherstellung.md](036-wiederherstellung.md) | Wiederherstellung nach einem Absturz: Journal der Bearbeitungen je geändertem Dokument (auch bei 1 GB), Angebot beim nächsten Start, Einstellung zum Abschalten (Durchsicht Punkt 5) | 002–004, 009, 035 | L | offen |
 | 037 | [037-sitzung-traege.md](037-sitzung-traege.md) | Sitzung wiederherstellen, ohne alles zu laden: Tabs sofort, Inhalt erst beim Aktivieren; Start und Speicher hängen nicht mehr an Zahl und Größe der Dateien (Durchsicht Punkt 7) | 004, 036 | M | offen |
 | 038 | [038-wachsende-dateien.md](038-wachsende-dateien.md) | Wachsende Dateien: nur das angehängte Ende nachladen, „Dem Dateiende folgen“ (schreibgeschützt), Zeilen mit/ohne Treffer in ein neues Dokument – Kern des Log-Modus (Durchsicht Punkt 8) | 004, 006, 010, 025, 037 | M–L | offen |
@@ -80,6 +80,9 @@ Fehler, 035 schafft die Tests, auf die 036–040 bauen; 037 braucht 036, 038 bra
 - Textvergleich (Diff) zweier Dateien.
 - Hex-Ansicht für Binärdateien.
 - Numerische Integration aus der MathParser-Vorlage (`algo/numerical`), Farbwähler und benannte CSS-Farben für die Farbfelder (018).
+- Aus 035 (Messlauf): „alles auswählen und sortieren“ ist je Zeile deutlich langsamer als das Sortieren eines
+  Bereichs (100 MB: 2,6 s gegenüber 0,5 s für doppelt so viele Zeilen) – untersuchen, was nach dem Sortieren mit
+  einer Auswahl über das ganze Dokument teuer ist.
 - Aus der Durchsicht vom 23.12.2026, ohne eigenen Prompt: passende Klammer hervorheben und anspringen; Suchen in
   der Auswahl; die Zeit von der Taste bis zum Bild messen (IPC, JSON, DOM – die Messungen decken bisher nur die
   Engine ab: ein Frame ist 25–72 KB JSON bei 0,2–0,5 ms Engine-Zeit).

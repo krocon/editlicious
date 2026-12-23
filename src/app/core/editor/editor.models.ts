@@ -25,6 +25,11 @@ export interface DocInfo {
   lineEnding: LineEnding;
   mixedLineEndings: boolean;
   decodeErrors: boolean;
+  /**
+   * The encoding would write this text with other bytes than the file has, also where nothing
+   * was changed (design 035 E9) – saving asks first.
+   */
+  inexactEncoding: boolean;
   lineCount: number;
   charCount: number;
   fileSize: number;

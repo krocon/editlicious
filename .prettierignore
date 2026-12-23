@@ -1,2 +1,4 @@
 dist
 src/app/embed/host-theme.css
+src/testing/contract/*.samples.ts
+!src/testing/contract/requests.samples.ts

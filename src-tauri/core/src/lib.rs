@@ -8,6 +8,7 @@
 //! - [`math`]     arithmetic in the text: parser, evaluation, formatting (prompt 020)
 //! - [`editor`]   the editor session: cursors, commands, layout in cells, frames (design 003)
 
+pub mod contract;
 pub mod document;
 pub mod editor;
 pub mod error;
@@ -16,4 +17,8 @@ pub mod math;
 pub mod search;
 
 #[cfg(test)]
+mod contract_tests;
+#[cfg(test)]
 mod measure;
+#[cfg(test)]
+mod random_tests;

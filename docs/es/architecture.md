@@ -84,6 +84,34 @@
 | `playwright` 1.66.1 (dev, Apache-2.0, versión fija) | Maneja el componente web en Chromium, Firefox y WebKit (`scripts/embed-e2e.mjs`): las reglas de origen de un worker y una CSP no se pueden probar en jsdom. La versión fija es la clave de la caché de navegadores en CI; los navegadores se descargan aparte | 034 |
 | `@angular/elements` (MIT, misma versión que Angular) | Convierte el componente del editor en Custom Element `<editlicious-editor>` (atributos ↔ inputs, eventos); solo en el bundle `pnpm build:element`, no en la app | 025 |
 
+## Contrato entre Rust y TypeScript (035)
+
+Los DTO se escriben a mano en ambos lados (`model.rs` ↔ `*.models.ts`) y se comprueban con pruebas:
+
+- **Rust → TypeScript:** las pruebas `contract_examples_*` (`ed-core/src/contract_tests.rs`,
+  `src-tauri/src/contract_tests.rs`) construyen un ejemplo de cada DTO con todos los campos y generan módulos
+  TypeScript (`src/testing/contract/engine.samples.ts`, `app.samples.ts`) en los que cada ejemplo debe cumplir su
+  tipo (`satisfies`). Compilar las pruebas del frontend comprueba así ambos sentidos: un campo que el tipo no conoce y
+  un campo obligatorio que falta. Los módulos están en el repositorio; las pruebas de Rust fallan si quedan
+  desactualizados.
+- **TypeScript → Rust:** `src/testing/contract/requests.samples.ts` contiene lo que la interfaz puede enviar: un
+  ejemplo por variante de `Command` (una variante nueva no compila sin él), los comandos del catálogo de acciones,
+  `Query`, `SaveRequest`, ajustes, sesión, tempo, opciones de exportación. `contract.spec.ts` los escribe en
+  `src-tauri/core/testdata/contract/requests.json`; las pruebas de Rust leen cada entrada en su tipo y la vuelven a
+  serializar: un campo que Rust no conoce se perdería en silencio.
+- **Códigos de error:** cada `FsErrorCode` es conocido por el frontend y tiene texto propio en los seis idiomas.
+- **Tras cambiar un DTO:** `pnpm contract:update` y luego `pnpm check`. Un DTO o comando nuevo recibe un ejemplo.
+
+Las pruebas aleatorias (`ed-core/src/random_tests.rs`) corren con `cargo test`: ediciones contra una cadena simple,
+comandos aleatorios del editor, carga y guardado de bytes aleatorios y de textos en cada codificación, búsqueda
+contra `regex`, ordenación contra `sort`. Un fallo imprime su semilla (`ED_RANDOM_SEED=<n>` lo repite). Cada semana
+en CI: `random_many` y una medición con límites holgados (`ED_MEASURE_LIMITS=1`).
+
+**Bytes exactos (035):** con las codificaciones heredadas multibyte (Shift_JIS, EUC-JP, EUC-KR, GBK, gb18030, Big5) la
+carga vuelve a codificar cada bloque decodificado y lo compara con el archivo. Un archivo adivinado como GBK que solo
+gb18030 reproduce se abre como gb18030; si ninguna codificación reproduce los bytes (un carácter que la codificación
+conoce con dos secuencias de bytes), se activa `DocInfo.inexactEncoding` y al guardar se pregunta antes.
+
 ## Qué conserva el guardado (033)
 
 Guardar escribe el contenido nuevo completo en un archivo temporal junto al destino
