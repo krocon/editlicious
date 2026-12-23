@@ -357,7 +357,10 @@ pub(crate) fn random_command(g: &mut Gen, s: &Session) -> Command {
                 unique: g.chance(0.3),
             },
         },
-        35 => Command::ToggleComment,
+        35 if g.chance(0.5) => Command::ToggleComment,
+        35 => Command::Reformat {
+            minify: g.chance(0.5),
+        },
         36 => {
             let (from, to) = (random_pos(g, s), random_pos(g, s));
             Command::ReplaceRange {
@@ -905,4 +908,224 @@ fn random_many() {
     each_seed("random_many", "sorting", 10_000, |seed| {
         sort_case(seed + 10_000)
     });
+    each_seed("random_many", "format and minify", 20_000, |seed| {
+        format_case(seed + 10_000)
+    });
+}
+
+// ---------------------------------------------------------------- format and minify (039)
+
+use crate::editor::format::{self, Kind, Style};
+
+fn random_space(g: &mut Gen) -> String {
+    let n = g.below(4);
+    (0..n)
+        .map(|_| *g.pick(&[" ", "  ", "\n", "\t", "\r\n"]))
+        .collect()
+}
+
+/// A JSON value with white space and now and then a comment between its tokens; `atoms` gets
+/// every string and number as it stands in the text.
+fn random_json(g: &mut Gen, depth: usize, atoms: &mut Vec<String>, out: &mut String) {
+    out.push_str(&random_space(g));
+    if g.chance(0.05) {
+        out.push_str("/* note */");
+        out.push_str(&random_space(g));
+    }
+    let leaf = depth == 0 || g.chance(0.4);
+    match (leaf, g.below(6)) {
+        (true, 0 | 1) => {
+            let s = (*g.pick(&[
+                "\"\"",
+                "\"a b\"",
+                "\"{[,:]}\"",
+                "\"é😀e\u{301}\"",
+                "\"\\u00e9\\ud83d\\ude00\"",
+                "\"q\\\"uo\\\\te\"",
+                "\"// no comment\"",
+                "\"日本語\"",
+            ]))
+            .to_owned();
+            atoms.push(s.clone());
+            out.push_str(&s);
+        }
+        (true, 2 | 3) => {
+            let n = (*g.pick(&[
+                "0",
+                "-1",
+                "1.0",
+                "1e400",
+                "12345678901234567890",
+                "0.10",
+                "-0.0",
+                "6.02E23",
+            ]))
+            .to_owned();
+            atoms.push(n.clone());
+            out.push_str(&n);
+        }
+        (true, _) => out.push_str(g.pick(&["true", "false", "null"])),
+        (false, k) => {
+            let object = k < 3;
+            out.push(if object { '{' } else { '[' });
+            let n = g.below(4);
+            for i in 0..n {
+                if i > 0 {
+                    out.push_str(&random_space(g));
+                    out.push(',');
+                }
+                if object {
+                    out.push_str(&random_space(g));
+                    let key = format!("\"k{i}\"");
+                    atoms.push(key.clone());
+                    out.push_str(&key);
+                    out.push_str(&random_space(g));
+                    out.push(':');
+                }
+                random_json(g, depth - 1, atoms, out);
+            }
+            if n > 0 && g.chance(0.1) {
+                out.push_str(" // last\n");
+            }
+            out.push_str(&random_space(g));
+            out.push(if object { '}' } else { ']' });
+        }
+    }
+    out.push_str(&random_space(g));
+}
+
+/// An XML element with attributes, text, comments and CDATA; `atoms` gets every text, CDATA
+/// and attribute value as it stands.
+fn random_xml(g: &mut Gen, depth: usize, atoms: &mut Vec<String>, out: &mut String) {
+    let name = *g.pick(&["a", "item", "x:b", "名前"]);
+    out.push('<');
+    out.push_str(name);
+    if g.chance(0.3) {
+        let v = (*g.pick(&["\"1\"", "'a > b'", "\"é😀\"", "\"<q>\""])).to_owned();
+        out.push_str(" k=");
+        out.push_str(&v);
+        atoms.push(v);
+    }
+    if g.chance(0.05) {
+        out.push_str(" xml:space=\"preserve\"");
+    }
+    if depth == 0 || g.chance(0.2) {
+        out.push_str("/>");
+        return;
+    }
+    out.push('>');
+    for _ in 0..g.below(4) {
+        out.push_str(&random_space(g));
+        match g.below(8) {
+            0 | 1 => {
+                let t = (*g.pick(&["text", " padded ", "é😀", "a &amp; b", "e\u{301}"])).to_owned();
+                out.push_str(&t);
+                atoms.push(t);
+            }
+            2 => out.push_str("<!-- a <b> comment -->"),
+            3 => {
+                let c = (*g.pick(&["<![CDATA[ <raw> ]]>", "<![CDATA[]]>"])).to_owned();
+                out.push_str(&c);
+                atoms.push(c);
+            }
+            4 => out.push_str("<?pi do ?>"),
+            _ => random_xml(g, depth - 1, atoms, out),
+        }
+    }
+    out.push_str(&random_space(g));
+    out.push_str("</");
+    out.push_str(name);
+    out.push('>');
+}
+
+fn format_case(seed: u64) {
+    let mut g = Gen::new(seed);
+    let indent = *g.pick(&["  ", "    ", "\t"]);
+    let le = *g.pick(&["\n", "\r\n", "\r"]);
+    let style = |minify| Style {
+        indent,
+        le,
+        base: "",
+        minify,
+        limit: usize::MAX,
+    };
+    let run =
+        |kind, text: &str, minify| format::reformat(kind, std::iter::once(text), &style(minify));
+    let mut atoms = Vec::new();
+    let mut text = String::new();
+    let kind = if g.chance(0.5) {
+        for _ in 0..1 + g.below(3) {
+            random_json(&mut g, 4, &mut atoms, &mut text);
+        }
+        Kind::Json
+    } else {
+        if g.chance(0.5) {
+            text.push_str("<?xml version=\"1.0\"?>");
+        }
+        random_xml(&mut g, 4, &mut atoms, &mut text);
+        Kind::Xml
+    };
+    let what = format!("seed {seed}, {kind:?}: {text:?}");
+    let f = run(kind, &text, false).expect(&what);
+    let m = run(kind, &text, true).expect(&what);
+    assert_eq!(
+        run(kind, &f, true).as_ref(),
+        Ok(&m),
+        "minify(format): {what}"
+    );
+    assert_eq!(
+        run(kind, &f, false).as_ref(),
+        Ok(&f),
+        "format(format): {what}"
+    );
+    assert_eq!(
+        run(kind, &m, true).as_ref(),
+        Ok(&m),
+        "minify(minify): {what}"
+    );
+    // (format(minify(x)) is format(x) only without comments: a comment stays on the line it
+    // stood on, and minifying takes the line breaks away)
+    // every string, number, text stands in both results, unchanged and in its order
+    for result in [&f, &m] {
+        let mut from = 0;
+        for a in &atoms {
+            let at = result[from..]
+                .find(a.as_str())
+                .unwrap_or_else(|| panic!("{a:?} is missing in {result:?} – {what}"));
+            from += at + a.len();
+        }
+    }
+    // nothing but white space was added or taken away
+    let bare = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+    if kind == Kind::Json {
+        assert_eq!(bare(&f), bare(&m), "{what}");
+    }
+    assert!(m.len() <= text.len() + le.len() * 4, "{what}");
+
+    // anything at all: no panic, and what is accepted keeps the same properties
+    let junk = g.document(0.1);
+    for kind in [Kind::Json, Kind::Xml] {
+        if let (Ok(f), Ok(m)) = (run(kind, &junk, false), run(kind, &junk, true)) {
+            assert_eq!(
+                run(kind, &f, true).as_ref(),
+                Ok(&m),
+                "junk {kind:?}: {junk:?}"
+            );
+            assert_eq!(
+                run(kind, &f, false).as_ref(),
+                Ok(&f),
+                "junk {kind:?}: {junk:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn random_json_and_xml_survive_format_and_minify() {
+    each_seed(
+        "random_json_and_xml_survive_format_and_minify",
+        "cases",
+        300,
+        format_case,
+    );
 }

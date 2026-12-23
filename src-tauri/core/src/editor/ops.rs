@@ -315,6 +315,12 @@ pub fn change_case(text: &str, how: CaseChange) -> String {
 /// Text that "sort lines" takes at most (design 013 E4).
 pub const MAX_SORT_BYTES: usize = 512 << 20;
 
+/// Most text "format" and "minify" take, and most they give (design 039) – one limit for
+/// both, so that what was formatted can always be minified again. The old text, the new one
+/// and the undo step (both texts once more) are in memory at once: measured about four times
+/// the result.
+pub const MAX_FORMAT_BYTES: usize = 512 << 20;
+
 /// Lines "copy as HTML" takes at most (it is meant for snippets, design 010 E5).
 pub const MAX_HTML_LINES: usize = 20_000;
 
@@ -569,6 +575,117 @@ impl Session {
             }],
             after,
         )
+    }
+
+    /// Formats or minifies JSON or XML (design 039): every selection on its own, or the whole
+    /// document. Only the white space between tokens changes; a text that is broken stays as
+    /// it is and the notice names the place.
+    pub(super) fn reformat(&mut self, minify: bool) -> Result<(), FsError> {
+        use super::format::{self, FormatError, Kind, Style};
+        // a clone of a rope shares its text
+        let rope = self.doc.rope().clone();
+        let mut ranges: Vec<(usize, usize)> = self
+            .cursors
+            .iter()
+            .filter(|c| !c.is_empty())
+            .map(|c| {
+                (
+                    self.doc.pos_to_char(c.start()),
+                    self.doc.pos_to_char(c.end()),
+                )
+            })
+            .collect();
+        let whole = ranges.is_empty();
+        if whole {
+            ranges.push((0, rope.len_chars()));
+        }
+        ranges.sort_unstable();
+        let mut merged: Vec<(usize, usize)> = Vec::with_capacity(ranges.len());
+        for r in ranges {
+            match merged.last_mut() {
+                Some(last) if r.0 <= last.1 => last.1 = last.1.max(r.1),
+                _ => merged.push(r),
+            }
+        }
+        let bytes: usize = merged
+            .iter()
+            .map(|&(a, b)| rope.char_to_byte(b) - rope.char_to_byte(a))
+            .sum();
+        if bytes > MAX_FORMAT_BYTES {
+            self.notice = Some("format_too_large".into());
+            return Ok(());
+        }
+        let indent = self.indent_unit();
+        let le = self.doc.line_ending.as_str();
+        let language = self.language().map(str::to_owned);
+        let mut changes = Vec::new();
+        for &(a, b) in &merged {
+            let slice = rope.slice(a..b);
+            if slice.chars().all(|c| c.is_whitespace() || c == '\u{feff}') {
+                continue;
+            }
+            let Some(kind) = format::detect(slice.chunks(), language.as_deref()) else {
+                self.notice = Some("format_unknown".into());
+                return Ok(());
+            };
+            // what stays around the text: a byte-order mark that is a character of the text,
+            // and the line break at its end
+            let lead = usize::from(slice.char(0) == '\u{feff}');
+            let body = slice.slice(lead..);
+            let ends_with_break = matches!(slice.char(slice.len_chars() - 1), '\n' | '\r');
+            // a selection in an indented line: the lines below it are indented like that line
+            let base: String = if whole {
+                String::new()
+            } else {
+                let line = self.doc.char_to_pos(a).line;
+                self.doc
+                    .line_string(line)
+                    .chars()
+                    .take_while(|c| *c == ' ' || *c == '\t')
+                    .collect()
+            };
+            let style = Style {
+                indent: &indent,
+                le,
+                base: &base,
+                minify,
+                limit: MAX_FORMAT_BYTES,
+            };
+            let mut text = match format::reformat(kind, body.chunks(), &style) {
+                Ok(t) => t,
+                Err(FormatError::TooLarge) => {
+                    self.notice = Some("format_too_large".into());
+                    return Ok(());
+                }
+                Err(FormatError::Invalid(at)) => {
+                    let p = self.doc.char_to_pos(a + lead + at);
+                    let what = match kind {
+                        Kind::Json => "invalid_json",
+                        Kind::Xml => "invalid_xml",
+                    };
+                    self.notice = Some(format!("{what}:{}:{}", p.line + 1, p.ch + 1));
+                    return Ok(());
+                }
+            };
+            if lead == 1 {
+                text.insert(0, '\u{feff}');
+            }
+            if ends_with_break {
+                text.push_str(le);
+            }
+            if slice == text.as_str() {
+                continue;
+            }
+            changes.push(Change {
+                from: self.doc.char_to_pos(a),
+                to: self.doc.char_to_pos(b),
+                text,
+            });
+        }
+        let Some(first) = changes.first().map(|c| c.from) else {
+            return Ok(());
+        };
+        self.apply_one(changes, vec![Sel::caret(first)])
     }
 
     /// Case of every selection, or of the word at a caret.

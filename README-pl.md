@@ -29,6 +29,8 @@ silnikiem także jako **Web Component** dla własnych stron
   przechodzeniem do wiersza.
 - **Wielokrotne kursory i zaznaczanie kolumnowe**, sortowanie wierszy, zmiana wielkości liter, przenoszenie,
   duplikowanie i łączenie wierszy, przełączanie komentarzy wierszowych.
+- **Formatowanie i minimalizacja JSON i XML** – wiersz o rozmiarze 100 MB staje się czytelnymi wierszami
+  (<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>) i znów jednym; zmieniają się tylko białe znaki, jedno cofnięcie przywraca wiersz.
 - **Podświetlanie składni** dla ponad 70 języków oraz **trzynaście motywów kolorystycznych** od jasnych po ciemne.
 - **Zaznaczenia rosnące** z każdym dwuklikiem – słowo, część `snake_case`, segment ścieżki, nawiasy, wiersz, akapit
   ([`docs/pl/selection.md`](docs/pl/selection.md)).

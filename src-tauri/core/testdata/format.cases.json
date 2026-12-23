@@ -1,0 +1,254 @@
+[
+  {
+    "name": "empty object and array",
+    "kind": "json",
+    "input": "{ }  [ ]",
+    "format": "{}\n[]",
+    "minify": "{}\n[]"
+  },
+  {
+    "name": "nested",
+    "kind": "json",
+    "input": "{\"a\":1,\"b\":[true,false,null],\"c\":{\"d\":\"e\"}}",
+    "format": "{\n  \"a\": 1,\n  \"b\": [\n    true,\n    false,\n    null\n  ],\n  \"c\": {\n    \"d\": \"e\"\n  }\n}",
+    "minify": "{\"a\":1,\"b\":[true,false,null],\"c\":{\"d\":\"e\"}}"
+  },
+  {
+    "name": "already formatted",
+    "kind": "json",
+    "input": "{\n  \"a\": 1,\n  \"b\": [\n    2\n  ]\n}",
+    "format": "{\n  \"a\": 1,\n  \"b\": [\n    2\n  ]\n}",
+    "minify": "{\"a\":1,\"b\":[2]}"
+  },
+  {
+    "name": "empty containers stay on one line",
+    "kind": "json",
+    "input": "{\"a\":{},\"b\":[],\"c\":[[]]}",
+    "format": "{\n  \"a\": {},\n  \"b\": [],\n  \"c\": [\n    []\n  ]\n}",
+    "minify": "{\"a\":{},\"b\":[],\"c\":[[]]}"
+  },
+  {
+    "name": "a single value",
+    "kind": "json",
+    "input": "  42  ",
+    "format": "42",
+    "minify": "42"
+  },
+  {
+    "name": "a string with brackets and quotes",
+    "kind": "json",
+    "input": "[\"{[,:]}\", \"a\\\"b\", \"c\\\\\"]",
+    "format": "[\n  \"{[,:]}\",\n  \"a\\\"b\",\n  \"c\\\\\"\n]",
+    "minify": "[\"{[,:]}\",\"a\\\"b\",\"c\\\\\"]"
+  },
+  {
+    "name": "numbers and literals as they are",
+    "kind": "json",
+    "input": "[1.0,1e400,-0.0,12345678901234567890,0x1F,NaN,Infinity]",
+    "format": "[\n  1.0,\n  1e400,\n  -0.0,\n  12345678901234567890,\n  0x1F,\n  NaN,\n  Infinity\n]",
+    "minify": "[1.0,1e400,-0.0,12345678901234567890,0x1F,NaN,Infinity]"
+  },
+  {
+    "name": "escapes stay",
+    "kind": "json",
+    "input": "{\"e\":\"\\u00e9\\ud83d\\ude00\\n\\t\\/\"}",
+    "format": "{\n  \"e\": \"\\u00e9\\ud83d\\ude00\\n\\t\\/\"\n}",
+    "minify": "{\"e\":\"\\u00e9\\ud83d\\ude00\\n\\t\\/\"}"
+  },
+  {
+    "name": "unicode",
+    "kind": "json",
+    "input": "{\"名前\":\"日本語 😀 é\",\"emoji\":[\"👨‍👩‍👧\"]}",
+    "format": "{\n  \"名前\": \"日本語 😀 é\",\n  \"emoji\": [\n    \"👨‍👩‍👧\"\n  ]\n}",
+    "minify": "{\"名前\":\"日本語 😀 é\",\"emoji\":[\"👨‍👩‍👧\"]}"
+  },
+  {
+    "name": "json lines",
+    "kind": "json",
+    "input": "{\"a\":1}\n{\"a\":2}\n{\"a\":3}\n",
+    "format": "{\n  \"a\": 1\n}\n{\n  \"a\": 2\n}\n{\n  \"a\": 3\n}",
+    "minify": "{\"a\":1}\n{\"a\":2}\n{\"a\":3}"
+  },
+  {
+    "name": "values without commas",
+    "kind": "json",
+    "input": "[1 2 \"x\" true]",
+    "format": "[\n  1 2 \"x\" true\n]",
+    "minify": "[1 2 \"x\" true]"
+  },
+  {
+    "name": "trailing commas",
+    "kind": "json",
+    "input": "[1,2,]{\"a\":1,}",
+    "format": "[\n  1,\n  2,\n]\n{\n  \"a\": 1,\n}",
+    "minify": "[1,2,]\n{\"a\":1,}"
+  },
+  {
+    "name": "line comments",
+    "kind": "json",
+    "input": "{ // first\n\"a\":1, // after a\n\"b\":2 // last\n}",
+    "format": "{ // first\n  \"a\": 1, // after a\n  \"b\": 2 // last\n}",
+    "minify": "{// first\n\"a\":1,// after a\n\"b\":2// last\n}"
+  },
+  {
+    "name": "block comments",
+    "kind": "json",
+    "input": "/* head */{\"a\":/* in */1,/* own line */\"b\":[/* empty */]}",
+    "format": "/* head */ {\n  \"a\": /* in */ 1, /* own line */\n  \"b\": [ /* empty */\n  ]\n}",
+    "minify": "/* head */{\"a\":/* in */1,/* own line */\"b\":[/* empty */]}"
+  },
+  {
+    "name": "a slash that is no comment",
+    "kind": "json",
+    "input": "[a/b, /x/, 1/2]",
+    "format": "[\n  a/b,\n  /x/,\n  1/2\n]",
+    "minify": "[a/b,/x/,1/2]"
+  },
+  {
+    "name": "a string with a line break inside",
+    "kind": "json",
+    "input": "[\"a\nb\"]",
+    "format": "[\n  \"a\nb\"\n]",
+    "minify": "[\"a\nb\"]"
+  },
+  {
+    "name": "deep",
+    "kind": "json",
+    "input": "[[[[[[1]]]]]]",
+    "format": "[\n  [\n    [\n      [\n        [\n          [\n            1\n          ]\n        ]\n      ]\n    ]\n  ]\n]",
+    "minify": "[[[[[[1]]]]]]"
+  },
+  {
+    "name": "white space of every kind",
+    "kind": "json",
+    "input": "{\t\"a\"\r\n:\r\n[\t1 ,\n2\t]\r}",
+    "format": "{\n  \"a\": [\n    1,\n    2\n  ]\n}",
+    "minify": "{\"a\":[1,2]}"
+  },
+  {
+    "name": "single quotes are no strings",
+    "kind": "json",
+    "input": "['a', 'b c']",
+    "format": "[\n  'a',\n  'b c'\n]",
+    "minify": "['a','b c']"
+  },
+  {
+    "name": "a colon at the top and odd order",
+    "kind": "json",
+    "input": ":,1",
+    "format": ":,\n1",
+    "minify": ":,1"
+  },
+  {
+    "name": "elements",
+    "kind": "xml",
+    "input": "<a><b>text</b><c/><d></d></a>",
+    "format": "<a>\n  <b>text</b>\n  <c/>\n  <d></d>\n</a>",
+    "minify": "<a><b>text</b><c/><d></d></a>"
+  },
+  {
+    "name": "declaration and comment",
+    "kind": "xml",
+    "input": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><!-- note --><root><item id=\"1\"/></root>",
+    "format": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!-- note -->\n<root>\n  <item id=\"1\"/>\n</root>",
+    "minify": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><!-- note --><root><item id=\"1\"/></root>"
+  },
+  {
+    "name": "mixed content stays",
+    "kind": "xml",
+    "input": "<p>Hello <b>big</b> world, <i>again</i>!</p>",
+    "format": "<p>Hello <b>big</b> world, <i>again</i>!</p>",
+    "minify": "<p>Hello <b>big</b> world, <i>again</i>!</p>"
+  },
+  {
+    "name": "text keeps its white space",
+    "kind": "xml",
+    "input": "<a>  padded  </a><b>\n  lines\n</b>",
+    "format": "<a>  padded  </a>\n<b>\n  lines\n</b>",
+    "minify": "<a>  padded  </a><b>\n  lines\n</b>"
+  },
+  {
+    "name": "cdata is text",
+    "kind": "xml",
+    "input": "<a><![CDATA[ <not> a tag ]]></a><b>  <![CDATA[x]]>  </b>",
+    "format": "<a><![CDATA[ <not> a tag ]]></a>\n<b>  <![CDATA[x]]>  </b>",
+    "minify": "<a><![CDATA[ <not> a tag ]]></a><b>  <![CDATA[x]]>  </b>"
+  },
+  {
+    "name": "already formatted",
+    "kind": "xml",
+    "input": "<a>\n  <b>\n    <c/>\n  </b>\n</a>\n",
+    "format": "<a>\n  <b>\n    <c/>\n  </b>\n</a>",
+    "minify": "<a><b><c/></b></a>"
+  },
+  {
+    "name": "white space as the whole content",
+    "kind": "xml",
+    "input": "<sep> </sep><e>\n</e><f></f>",
+    "format": "<sep> </sep>\n<e>\n</e>\n<f></f>",
+    "minify": "<sep> </sep><e>\n</e><f></f>"
+  },
+  {
+    "name": "xml:space preserve",
+    "kind": "xml",
+    "input": "<a><pre xml:space=\"preserve\">  <b> x </b>\n  <c/>  </pre><d><e/></d></a>",
+    "format": "<a>\n  <pre xml:space=\"preserve\">  <b> x </b>\n  <c/>  </pre>\n  <d>\n    <e/>\n  </d>\n</a>",
+    "minify": "<a><pre xml:space=\"preserve\">  <b> x </b>\n  <c/>  </pre><d><e/></d></a>"
+  },
+  {
+    "name": "attributes with angle brackets and quotes",
+    "kind": "xml",
+    "input": "<a t=\"x > y\" u='<\"z\">'><b k=\"1\"\n   l=\"2\"/></a>",
+    "format": "<a t=\"x > y\" u='<\"z\">'>\n  <b k=\"1\"\n   l=\"2\"/>\n</a>",
+    "minify": "<a t=\"x > y\" u='<\"z\">'><b k=\"1\"\n   l=\"2\"/></a>"
+  },
+  {
+    "name": "doctype with an internal subset",
+    "kind": "xml",
+    "input": "<!DOCTYPE note [<!ENTITY a \"b>c\"><!ELEMENT note (#PCDATA)>]><note>x</note>",
+    "format": "<!DOCTYPE note [<!ENTITY a \"b>c\"><!ELEMENT note (#PCDATA)>]>\n<note>x</note>",
+    "minify": "<!DOCTYPE note [<!ENTITY a \"b>c\"><!ELEMENT note (#PCDATA)>]><note>x</note>"
+  },
+  {
+    "name": "processing instructions",
+    "kind": "xml",
+    "input": "<?xml-stylesheet href=\"a.xsl\"?><r><?php echo \">\"; ?><x/></r>",
+    "format": "<?xml-stylesheet href=\"a.xsl\"?>\n<r>\n  <?php echo \">\"; ?>\n  <x/>\n</r>",
+    "minify": "<?xml-stylesheet href=\"a.xsl\"?><r><?php echo \">\"; ?><x/></r>"
+  },
+  {
+    "name": "comments with markup inside",
+    "kind": "xml",
+    "input": "<r><!-- <a> -- > --><!----><x/></r>",
+    "format": "<r>\n  <!-- <a> -- > -->\n  <!---->\n  <x/>\n</r>",
+    "minify": "<r><!-- <a> -- > --><!----><x/></r>"
+  },
+  {
+    "name": "unicode",
+    "kind": "xml",
+    "input": "<名前 属性=\"値\">日本語 😀</名前><e>é</e>",
+    "format": "<名前 属性=\"値\">日本語 😀</名前>\n<e>é</e>",
+    "minify": "<名前 属性=\"値\">日本語 😀</名前><e>é</e>"
+  },
+  {
+    "name": "deep",
+    "kind": "xml",
+    "input": "<a><b><c><d><e/></d></c></b></a>",
+    "format": "<a>\n  <b>\n    <c>\n      <d>\n        <e/>\n      </d>\n    </c>\n  </b>\n</a>",
+    "minify": "<a><b><c><d><e/></d></c></b></a>"
+  },
+  {
+    "name": "text after the last tag",
+    "kind": "xml",
+    "input": "<a/> tail",
+    "format": "<a/> tail",
+    "minify": "<a/> tail"
+  },
+  {
+    "name": "namespaces and entities",
+    "kind": "xml",
+    "input": "<x:a xmlns:x=\"u\"><x:b>&lt;&amp;&#x1F600;</x:b></x:a>",
+    "format": "<x:a xmlns:x=\"u\">\n  <x:b>&lt;&amp;&#x1F600;</x:b>\n</x:a>",
+    "minify": "<x:a xmlns:x=\"u\"><x:b>&lt;&amp;&#x1F600;</x:b></x:a>"
+  }
+]

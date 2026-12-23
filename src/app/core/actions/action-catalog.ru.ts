@@ -115,6 +115,8 @@ const FIXED: Record<string, string> = {
   'edit.moveLinesDown': 'Переместить строки вниз',
   'edit.joinLines': 'Объединить строки',
   'edit.toggleComment': 'Переключить комментарий строки',
+  'edit.format': 'Форматировать (JSON/XML)',
+  'edit.minify': 'Сжать (JSON/XML)',
   'edit.trimTrailing': 'Удалить пробелы в конце строк',
   'edit.indentToSpaces': 'Заменить отступы пробелами',
   'edit.indentToTabs': 'Заменить отступы табуляцией',

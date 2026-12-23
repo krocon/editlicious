@@ -115,6 +115,8 @@ const FIXED: Record<string, string> = {
   'edit.moveLinesDown': 'Zeilen nach unten verschieben',
   'edit.joinLines': 'Zeilen verbinden',
   'edit.toggleComment': 'Zeilenkommentar umschalten',
+  'edit.format': 'Formatieren (JSON/XML)',
+  'edit.minify': 'Verdichten (JSON/XML)',
   'edit.trimTrailing': 'Leerraum am Zeilenende entfernen',
   'edit.indentToSpaces': 'Einrückung in Leerzeichen',
   'edit.indentToTabs': 'Einrückung in Tabs',

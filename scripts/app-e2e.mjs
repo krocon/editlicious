@@ -696,6 +696,94 @@ const scenarios = {
       home.remove();
     }
   },
+
+  /**
+   * Prompt 039: one line of JSON (`E2E_BIG_MB`, default 20; the prompt's 100 MB:
+   * `E2E_BIG_MB=100`) becomes lines and, with one undo, the one line again; broken JSON stays
+   * as it is; XML keeps its text.
+   */
+  async '039'() {
+    const home = makeHome();
+    try {
+      const mb = Number(process.env.E2E_BIG_MB ?? 20);
+      const big = join(home.files, 'line.json');
+      const parts = ['{"items":['];
+      let size = 0;
+      for (let i = 0; size < mb << 20; i++) {
+        const item = `${i ? ',' : ''}{"id":${i},"name":"item ${i} é😀","price":${i % 1000}.10,"big":12345678901234567890,"tags":["a","b"]}`;
+        parts.push(item);
+        size += Buffer.byteLength(item);
+      }
+      parts.push(']}');
+      const line = parts.join('');
+      writeFileSync(big, line);
+      const broken = join(home.files, 'broken.json');
+      writeFileSync(broken, '{\n  "a": [1, 2,\n  "b": "open\n}\n');
+      const xml = join(home.files, 'doc.xml');
+      const xmlText = '<?xml version="1.0"?><doc><p>Text  with <b>two</b>  spaces </p><empty/><v> 1 </v></doc>';
+      writeFileSync(xml, xmlText);
+
+      const app = await startApp(home, { args: [big] });
+      let id = 0;
+      await app.until(async () => {
+        const d = (await app.call('list_documents')).documents.find((x) => x.path === big);
+        id = d?.id ?? 0;
+        return !!d?.active;
+      }, 'the JSON file', 60000);
+      const state = (doc = id) => app.call('get_state', { id: doc });
+      const start = await state();
+      assert.equal(start.lines, 1);
+
+      // ---- format: lines one can read, numbers and escapes as they were
+      let t = Date.now();
+      await app.call('run_action', { id, action: 'edit.format' });
+      await app.until(async () => (await state()).lines > 1000, 'the formatted JSON', 120000);
+      const formatMs = Date.now() - t;
+      const formatted = await state();
+      const head = await app.call('read_range', { id, from_line: 1, to_line: 12 });
+      assert.match(head.text, /^\{\n {4}"items": \[\n {8}\{\n {12}"id": 0,\n {12}"name": "item 0 é😀",\n {12}"price": 0\.10,\n {12}"big": 12345678901234567890,/);
+      assert.equal(formatted.unsaved, true);
+
+      // ---- one undo: the one line again, character for character (the file is unchanged)
+      await app.call('run_command', { id, command: { type: 'undo' } });
+      const back = await state();
+      assert.deepEqual([back.lines, back.chars, back.unsaved], [1, start.chars, false]);
+      const tail = await app.call('read_range', { id, from_line: 1, max_chars: 60 });
+      assert.equal(tail.text.slice(0, 60), line.slice(0, 60));
+
+      // ---- format and minify again: the same text as before
+      await app.call('run_command', { id, command: { type: 'redo' } });
+      t = Date.now();
+      await app.call('run_action', { id, action: 'edit.minify' });
+      await app.until(async () => (await state()).lines === 1, 'the minified JSON', 120000);
+      const minifyMs = Date.now() - t;
+      assert.equal((await state()).chars, start.chars);
+      await app.call('save_document', { id, path: join(home.files, 'again.json') });
+      assert.ok(readFileSync(join(home.files, 'again.json')).equals(Buffer.from(line)));
+
+      // ---- broken JSON: nothing changes
+      const b = await app.call('open_document', { path: broken });
+      const before = await state(b.id);
+      await app.call('run_action', { id: b.id, action: 'edit.format' });
+      await sleep(1500);
+      const after = await state(b.id);
+      assert.deepEqual([after.revision, after.chars, after.unsaved], [before.revision, before.chars, false]);
+
+      // ---- XML: lines between the tags, not a character of text lost; minify gives the original
+      const x = await app.call('open_document', { path: xml });
+      await app.call('run_action', { id: x.id, action: 'edit.format' });
+      await app.until(async () => (await state(x.id)).lines === 6, 'the formatted XML');
+      const lines = await app.call('read_range', { id: x.id, from_line: 1, to_line: 6 });
+      assert.equal(lines.text, '<?xml version="1.0"?>\n<doc>\n    <p>Text  with <b>two</b>  spaces </p>\n    <empty/>\n    <v> 1 </v>\n</doc>');
+      await app.call('run_action', { id: x.id, action: 'edit.minify' });
+      await app.until(async () => (await state(x.id)).lines === 1, 'the minified XML');
+      assert.equal((await app.call('read_range', { id: x.id, from_line: 1 })).text, xmlText);
+      console.log(`  039: ${mb} MB of JSON in one line – formatted to ${formatted.lines} lines in ${formatMs} ms, minified again in ${minifyMs} ms; ${rssMb(app.pid)} MB resident`);
+      await app.stop();
+    } finally {
+      home.remove();
+    }
+  },
 };
 
 if (import.meta.filename === process.argv[1] && process.argv[2] === 'measure-session') {

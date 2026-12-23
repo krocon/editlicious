@@ -25,6 +25,8 @@ built with [Tauri 2](https://tauri.app), Angular 22 (zoneless, signals) and Rust
   end of the file” shows new lines as they arrive; the lines with a match go into a new document.
 - **Find and replace** with regular expressions, a mark for every match beside the scroll bar, go to line.
 - **Several carets and column selection**, sort lines, change case, move, duplicate and join lines, toggle line comments.
+- **Format and minify JSON and XML** – a line of 100 MB becomes lines you can read (<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>),
+  and one line again; nothing but white space changes, one undo brings the line back.
 - **Syntax colours** for more than 70 languages and **thirteen colour schemes** from light to dark.
 - **Selections that grow** with every double click – word, `snake_case` part, path segment, brackets, line,
   paragraph ([`docs/selection.md`](docs/selection.md)).

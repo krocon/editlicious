@@ -197,7 +197,10 @@ export interface MatchCount {
   current: number;
 }
 
-/** An engine command, e.g. `{ type: 'selectAll' }` or `{ type: 'sortLines', … }`. */
+/**
+ * An engine command, e.g. `{ type: 'selectAll' }`, `{ type: 'sortLines', … }` or
+ * `{ type: 'reformat', minify: false }` (format JSON/XML; `minify: true` takes the white space out).
+ */
 export interface EditorCommand {
   type: string;
   [key: string]: unknown;
@@ -313,7 +316,10 @@ export interface EditliciousEditorElement extends HTMLElement {
   loadText(text: string, options?: { language?: string }): Promise<void>;
   focus(): void;
   runCommand(cmd: EditorCommand): Promise<void>;
-  /** Runs an action of the catalog (`find.open`, `edit.sortLines` …); `false` = not available. */
+  /**
+   * Runs an action of the catalog (`find.open`, `edit.sortAsc`, `edit.format`, `edit.minify` …);
+   * `false` = not available.
+   */
   runAction(id: string): Promise<boolean>;
   /** Selects the next match and returns how many there are. */
   find(pattern: string, options?: FindOptions): Promise<MatchCount>;

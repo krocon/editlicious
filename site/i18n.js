@@ -219,6 +219,9 @@
       'keys.edit.moveLines': 'Move lines',
       'keys.edit.dupLines': 'Duplicate lines',
       'keys.edit.comment': 'Toggle line comment',
+      'keys.edit.format': 'Format JSON / XML',
+      'calm.cmd.li5':
+        'Format and minify JSON and XML – a line of 100 MB becomes lines you can read, and one line again',
       'keys.edit.sort': 'Sort lines ascending',
       'keys.edit.case': 'Upper / lower case',
       'keys.edit.mark': 'Mark word in colour',
@@ -506,6 +509,9 @@
       'keys.edit.moveLines': 'Zeilen verschieben',
       'keys.edit.dupLines': 'Zeilen duplizieren',
       'keys.edit.comment': 'Zeilenkommentar umschalten',
+      'keys.edit.format': 'JSON / XML formatieren',
+      'calm.cmd.li5':
+        'JSON und XML formatieren und verdichten – aus einer Zeile mit 100 MB werden lesbare Zeilen und wieder eine Zeile',
       'keys.edit.sort': 'Zeilen aufsteigend sortieren',
       'keys.edit.case': 'Groß- / Kleinschreibung',
       'keys.edit.mark': 'Wort farbig markieren',
@@ -793,6 +799,9 @@
       'keys.edit.moveLines': 'Déplacer les lignes',
       'keys.edit.dupLines': 'Dupliquer les lignes',
       'keys.edit.comment': 'Commenter / décommenter la ligne',
+      'keys.edit.format': 'Mettre en forme JSON / XML',
+      'calm.cmd.li5':
+        'Mettre en forme et compacter JSON et XML – une ligne de 100 Mo devient des lignes lisibles, puis de nouveau une seule',
       'keys.edit.sort': 'Trier les lignes (croissant)',
       'keys.edit.case': 'Majuscules / minuscules',
       'keys.edit.mark': 'Surligner le mot en couleur',
@@ -1080,6 +1089,9 @@
       'keys.edit.moveLines': 'Mover líneas',
       'keys.edit.dupLines': 'Duplicar líneas',
       'keys.edit.comment': 'Alternar comentario de línea',
+      'keys.edit.format': 'Dar formato a JSON / XML',
+      'calm.cmd.li5':
+        'Dar formato y compactar JSON y XML – una línea de 100 MB se convierte en líneas legibles y de nuevo en una sola',
       'keys.edit.sort': 'Ordenar líneas ascendente',
       'keys.edit.case': 'Mayúsculas / minúsculas',
       'keys.edit.mark': 'Marcar palabra con color',
@@ -1367,6 +1379,9 @@
       'keys.edit.moveLines': 'Przenieś wiersze',
       'keys.edit.dupLines': 'Duplikuj wiersze',
       'keys.edit.comment': 'Przełącz komentarz wiersza',
+      'keys.edit.format': 'Sformatuj JSON / XML',
+      'calm.cmd.li5':
+        'Formatowanie i minimalizacja JSON i XML – wiersz o rozmiarze 100 MB staje się czytelnymi wierszami i znów jednym',
       'keys.edit.sort': 'Sortuj wiersze rosnąco',
       'keys.edit.case': 'Wielkie / małe litery',
       'keys.edit.mark': 'Oznacz słowo kolorem',
@@ -1654,6 +1669,9 @@
       'keys.edit.moveLines': 'Переместить строки',
       'keys.edit.dupLines': 'Дублировать строки',
       'keys.edit.comment': 'Переключить комментарий строки',
+      'keys.edit.format': 'Форматировать JSON / XML',
+      'calm.cmd.li5':
+        'Форматирование и сжатие JSON и XML – строка в 100 МБ превращается в читаемые строки и снова в одну',
       'keys.edit.sort': 'Сортировать строки по возрастанию',
       'keys.edit.case': 'Верхний / нижний регистр',
       'keys.edit.mark': 'Выделить слово цветом',

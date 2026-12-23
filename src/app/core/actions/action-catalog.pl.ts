@@ -115,6 +115,8 @@ const FIXED: Record<string, string> = {
   'edit.moveLinesDown': 'Przenieś wiersze w dół',
   'edit.joinLines': 'Połącz wiersze',
   'edit.toggleComment': 'Przełącz komentarz wiersza',
+  'edit.format': 'Sformatuj (JSON/XML)',
+  'edit.minify': 'Zminimalizuj (JSON/XML)',
   'edit.trimTrailing': 'Usuń białe znaki na końcu wierszy',
   'edit.indentToSpaces': 'Zamień wcięcia na spacje',
   'edit.indentToTabs': 'Zamień wcięcia na tabulatory',

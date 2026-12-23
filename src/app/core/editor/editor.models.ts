@@ -178,6 +178,13 @@ export type Command =
   | { type: 'copyResult' }
   /** Read-only (design 025 E1): edits fail with `read_only`. */
   | { type: 'setReadOnly'; readOnly: boolean }
+  /**
+   * Formats JSON or XML – with `minify` takes out the white space between its tokens (design
+   * 039): every selection on its own, the whole document without one. Only white space
+   * changes. Notices: `invalid_json:line:col`, `invalid_xml:line:col`, `format_unknown`,
+   * `format_too_large`.
+   */
+  | { type: 'reformat'; minify?: boolean }
   /** Follow the end of the file (design 038 B): read-only while it follows, caret at the end. */
   | { type: 'setFollow'; follow: boolean }
   /** Markers of the page (design 029): replace an owner's, remove them, step through them. */

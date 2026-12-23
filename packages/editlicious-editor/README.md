@@ -269,6 +269,23 @@ ed.snippets = [{ prefix: 'sel', body: 'SELECT ${1:*} FROM ${2:table};$0', descri
 
 New lines of a template take the indentation of the line it is inserted in; a tab is the editor's indentation.
 
+## Format and minify JSON and XML
+
+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> or `runAction('edit.format')` makes JSON or XML readable – every
+selection on its own, or the whole text; `runAction('edit.minify')` takes the white space out again. Nothing but
+white space between tokens changes: strings, numbers (`1.0`, `1e400`), escapes, comments and the text between XML tags
+stay character for character. The first character decides what the text is (`<` is XML, `{` and `[` are JSON), then
+`language`. Indentation follows `tab-width`/`insert-spaces`.
+
+```js
+await ed.setValue('{"a":[1,2],"b":{"c":null}}');
+ed.runAction('edit.format');   // lines and indentation; one undo step
+ed.runAction('edit.minify');   // the one line again
+await ed.runCommand({ type: 'reformat', minify: false }); // the same as a command, awaitable
+```
+
+A string, comment, bracket or tag that is not closed changes nothing; the status line names line and column.
+
 ## Line comments
 
 <kbd>Ctrl</kbd>+<kbd>/</kbd> (<kbd>Cmd</kbd>+<kbd>/</kbd> on macOS; on a German keyboard `/` is

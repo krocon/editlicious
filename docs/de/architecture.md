@@ -86,6 +86,25 @@
 | `playwright` 1.66.1 (dev, Apache-2.0, festgelegt) | steuert die Web Component in Chromium, Firefox und WebKit (`scripts/embed-e2e.mjs`) – die Origin-Regeln eines Workers und eine CSP lassen sich in jsdom nicht prüfen. Die festgelegte Version ist der Schlüssel des Browser-Caches in der CI; die Browser sind ein eigener Download | 034 |
 | `@angular/elements` (MIT, gleiche Version wie Angular) | macht die Editor-Komponente zum Custom Element `<editlicious-editor>` (Attribute ↔ Inputs, Events); nur im Bundle `pnpm build:element`, nicht in der App | 025 |
 
+## JSON und XML formatieren und verdichten (039)
+
+`Command::Reformat { minify }` (`edit.format` <kbd>Alt</kbd>+<kbd>Umschalt</kbd>+<kbd>F</kbd>, `edit.minify`)
+arbeitet auf jeder Auswahl oder auf dem ganzen Dokument. `editor/format.rs` enthält reine Funktionen über die Stücke
+des Ropes, Byte für Byte, ohne Baum und ohne Rekursion: Eine Zeile mit 100 MB oder eine Million Ebenen sind eine
+längere Schleife. Neu geschrieben wird nur Leerraum zwischen den Tokens – Zeichenketten, Zahlen, Literale,
+Kommentare, Text, CDATA bleiben Byte für Byte (`1.0`, `1e400`, `\u00e9` werden nie gelesen und neu geschrieben).
+JSON wird nachsichtig genommen (Kommentare, abschließende Kommas, mehrere Werte hintereinander – JSON Lines bleibt
+ein Wert je Zeile); XML wird nur zwischen Tags umbrochen und eingerückt, zwischen denen kein Text steht,
+`xml:space="preserve"` und Leerraum, der der ganze Inhalt eines Elements ist, bleiben. Das erste Zeichen
+entscheidet, was vorliegt (`<` XML, `{`/`[` JSON), danach die Sprache. Eine nicht geschlossene Zeichenkette,
+Klammer, ein Kommentar oder Tag ändert nichts und wird benannt: Hinweis `invalid_json:Zeile:Spalte` /
+`invalid_xml:Zeile:Spalte`. Einrückung und Zeilenende sind die des Dokuments; tiefer als 64 Ebenen wird wie Ebene 64
+eingerückt. Ein Undo-Schritt über den normalen Bearbeitungsweg. Grenze 512 MB für den Text und für das Ergebnis
+(`format_too_large`).
+Gemessen (`measure_039`, Release-Build): eine Zeile JSON, 100 MB → 12,8 Mio. Zeilen / 272 MB in 0,7 s, Undo 0,1 s,
+Verdichten 1,0 s; etwa 1,1 GB Speicher, solange der Schritt im Undo-Verlauf liegt (alter und neuer Text stehen dort
+als Text).
+
 ## Wachsende Dateien (038)
 
 Ein Log, in das noch geschrieben wird. **Das neue Ende, ohne die Datei neu zu lesen:** `Document::refresh_from_disk`

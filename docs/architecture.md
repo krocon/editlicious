@@ -87,6 +87,22 @@
 | `playwright` 1.66.1 (dev, Apache-2.0, pinned) | Drives the web component in Chromium, Firefox and WebKit (`scripts/embed-e2e.mjs`) – a worker's origin rules and CSP cannot be tested in jsdom. The pinned version is the key of the browser cache in CI; browsers are downloaded separately | 034 |
 | `@angular/elements` (MIT, same version as Angular) | Exposes the editor component as custom element `<editlicious-editor>` (attributes ↔ inputs, events); only in the `pnpm build:element` bundle, not in the desktop app | 025 |
 
+## Format and minify JSON and XML (039)
+
+`Command::Reformat { minify }` (`edit.format` <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>, `edit.minify`) works on
+every selection, or on the whole document. `editor/format.rs` holds pure functions over the pieces of the rope, byte
+by byte, without a tree and without recursion: a line of 100 MB or a million levels of nesting are a longer loop.
+Only white space between tokens is written anew – strings, numbers, literals, comments, text, CDATA stay byte for
+byte (`1.0`, `1e400`, `\u00e9` are never read and written again). JSON is taken leniently (comments, trailing
+commas, several values in a row – JSON Lines stays one value per line); XML is broken and indented only between
+tags that have no text between them, `xml:space="preserve"` and the white space that is all an element holds stay.
+The first character decides what the text is (`<` XML, `{`/`[` JSON), then the language. A string, comment, bracket
+or tag that is not closed changes nothing and is named: notice `invalid_json:line:col` / `invalid_xml:line:col`.
+Indentation and line ending are the document's; deeper than 64 levels is indented like level 64. One undo step
+through the normal edit path. Limit 512 MB for the text and for the result (`format_too_large`).
+Measured (`measure_039`, release build): one line of JSON, 100 MB → 12.8M lines / 272 MB in 0.7 s, undo 0.1 s,
+minify 1.0 s; about 1.1 GB of memory while the step is in the undo history (old and new text are kept as text).
+
 ## Files that grow (038)
 
 A log that is still written to. **The new end without reading the file again:** `Document::refresh_from_disk`

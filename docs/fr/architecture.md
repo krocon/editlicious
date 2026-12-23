@@ -86,6 +86,24 @@
 | `playwright` 1.66.1 (dev, Apache-2.0, version figée) | Pilote le composant web dans Chromium, Firefox et WebKit (`scripts/embed-e2e.mjs`) – les règles d’origine d’un worker et une CSP ne se testent pas dans jsdom. La version figée est la clé du cache des navigateurs en CI ; les navigateurs se téléchargent à part | 034 |
 | `@angular/elements` (MIT, même version qu'Angular) | Transforme le composant éditeur en Custom Element `<editlicious-editor>` (attributs ↔ entrées, événements) ; uniquement dans le bundle `pnpm build:element`, absent de l'app | 025 |
 
+## Mettre en forme et compacter JSON et XML (039)
+
+`Command::Reformat { minify }` (`edit.format` <kbd>Alt</kbd>+<kbd>Maj</kbd>+<kbd>F</kbd>, `edit.minify`) travaille
+sur chaque sélection, ou sur tout le document. `editor/format.rs` contient des fonctions pures sur les morceaux du
+rope, octet par octet, sans arbre et sans récursion : une ligne de 100 Mo ou un million de niveaux ne sont qu’une
+boucle plus longue. Seuls les blancs entre les jetons sont réécrits – chaînes, nombres, littéraux, commentaires,
+texte, CDATA restent octet pour octet (`1.0`, `1e400`, `\u00e9` ne sont jamais lus puis réécrits). JSON est pris
+avec indulgence (commentaires, virgules finales, plusieurs valeurs à la suite – JSON Lines reste une valeur par
+ligne) ; XML n’est coupé et indenté qu’entre des balises sans texte entre elles, `xml:space="preserve"` et les blancs
+qui sont tout le contenu d’un élément restent. Le premier caractère décide de ce qu’est le texte (`<` XML, `{`/`[`
+JSON), puis le langage. Une chaîne, un commentaire, un crochet ou une balise non fermés ne changent rien et sont
+nommés : avis `invalid_json:ligne:colonne` / `invalid_xml:ligne:colonne`. Indentation et fin de ligne sont celles du
+document ; au-delà de 64 niveaux, l’indentation est celle du niveau 64. Une étape d’annulation par le chemin
+d’édition normal. Limite de 512 Mo pour le texte et pour le résultat (`format_too_large`).
+Mesuré (`measure_039`, build release) : une ligne de JSON, 100 Mo → 12,8 M de lignes / 272 Mo en 0,7 s, annulation
+0,1 s, compactage 1,0 s ; environ 1,1 Go de mémoire tant que l’étape est dans l’historique (l’ancien et le nouveau
+texte y sont gardés comme texte).
+
 ## Fichiers qui grandissent (038)
 
 Un journal dans lequel on écrit encore. **La nouvelle fin sans relire le fichier :** `Document::refresh_from_disk`

@@ -540,3 +540,63 @@ fn measure_038() {
     });
     assert!(made.doc.line_count() > lines - lines / 1000);
 }
+
+/// Format and minify (design 039): one line of JSON of `ED_MEASURE_MB` megabytes (default
+/// 100 here – set the variable for another size) becomes lines, and one line again.
+#[test]
+#[ignore]
+fn measure_039() {
+    let mb = std::env::var("ED_MEASURE_MB")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(100);
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("line.json");
+    step(
+        &format!("write one line of JSON, {mb} MB (generator)"),
+        || {
+            let mut f =
+                std::io::BufWriter::with_capacity(1 << 20, std::fs::File::create(&p).unwrap());
+            write!(f, "{{\"items\":[").unwrap();
+            let mut written = 10usize;
+            let mut i = 0usize;
+            while written < mb << 20 {
+                let item = format!(
+                    "{}{{\"id\":{i},\"name\":\"item {i} é😀\",\"tags\":[\"a\",\"b\"],\"price\":{}.{:02},\"nested\":{{\"ok\":true,\"none\":null}}}}",
+                    if i == 0 { "" } else { "," },
+                    i % 1000,
+                    i % 100
+                );
+                written += item.len();
+                f.write_all(item.as_bytes()).unwrap();
+                i += 1;
+            }
+            write!(f, "]}}").unwrap();
+        },
+    );
+    let mut s = step("open", || open(&p));
+    assert_eq!(s.doc.line_count(), 1);
+    let before = s.doc.rope().clone();
+    let size = before.len_bytes();
+    step("format", || {
+        run(&mut s, Command::Reformat { minify: false })
+    });
+    println!(
+        "    {} lines, {} MB (was {} MB)",
+        s.doc.line_count(),
+        s.doc.rope().len_bytes() >> 20,
+        size >> 20
+    );
+    assert!(s.doc.line_count() > 1000);
+    step("first frame after it", || run(&mut s, Command::Frame));
+    step("undo", || run(&mut s, Command::Undo));
+    assert!(*s.doc.rope() == before, "undo brings the line back");
+    step("redo", || run(&mut s, Command::Redo));
+    step("minify", || run(&mut s, Command::Reformat { minify: true }));
+    assert!(
+        *s.doc.rope() == before,
+        "minify(format(x)) is x for a minified x"
+    );
+    drop(before);
+    println!("    at the end {}", rss());
+}

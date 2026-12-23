@@ -86,6 +86,24 @@
 | `playwright` 1.66.1 (dev, Apache-2.0, przypięta wersja) | Steruje komponentem webowym w Chromium, Firefoksie i WebKicie (`scripts/embed-e2e.mjs`) – reguł pochodzenia workera i CSP nie da się sprawdzić w jsdom. Przypięta wersja jest kluczem pamięci podręcznej przeglądarek w CI; przeglądarki pobiera się osobno | 034 |
 | `@angular/elements` (MIT, ta sama wersja co Angular) | Zamienia komponent edytora w Custom Element `<editlicious-editor>` (atrybuty ↔ wejścia, zdarzenia); tylko w paczce `pnpm build:element`, brak w aplikacji | 025 |
 
+## Formatowanie i minimalizacja JSON i XML (039)
+
+`Command::Reformat { minify }` (`edit.format` <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>, `edit.minify`) działa na
+każdym zaznaczeniu albo na całym dokumencie. `editor/format.rs` zawiera czyste funkcje nad kawałkami ropa, bajt po
+bajcie, bez drzewa i bez rekurencji: wiersz o rozmiarze 100 MB albo milion poziomów to tylko dłuższa pętla. Na nowo
+zapisywane są wyłącznie białe znaki między tokenami – łańcuchy, liczby, literały, komentarze, tekst i CDATA zostają
+bajt w bajt (`1.0`, `1e400`, `\u00e9` nigdy nie są czytane i zapisywane od nowa). JSON jest traktowany
+pobłażliwie (komentarze, końcowe przecinki, kilka wartości po sobie – JSON Lines pozostaje jedną wartością na
+wiersz); XML jest łamany i wcinany tylko między znacznikami, między którymi nie ma tekstu, `xml:space="preserve"`
+oraz białe znaki będące całą zawartością elementu zostają. Pierwszy znak decyduje, czym jest tekst (`<` XML, `{`/`[`
+JSON), potem język. Niezamknięty łańcuch, komentarz, nawias lub znacznik niczego nie zmienia i jest wskazywany:
+komunikat `invalid_json:wiersz:kolumna` / `invalid_xml:wiersz:kolumna`. Wcięcie i koniec wiersza są takie jak w
+dokumencie; głębiej niż 64 poziomy wcina się jak poziom 64. Jeden krok cofania zwykłą ścieżką edycji. Limit 512 MB
+dla tekstu i dla wyniku (`format_too_large`).
+Zmierzone (`measure_039`, kompilacja release): jeden wiersz JSON, 100 MB → 12,8 mln wierszy / 272 MB w 0,7 s,
+cofnięcie 0,1 s, minimalizacja 1,0 s; około 1,1 GB pamięci, dopóki krok jest w historii cofania (stary i nowy tekst
+są tam trzymane jako tekst).
+
 ## Pliki, które rosną (038)
 
 Log, do którego wciąż się pisze. **Nowy koniec bez ponownego czytania pliku:** `Document::refresh_from_disk`

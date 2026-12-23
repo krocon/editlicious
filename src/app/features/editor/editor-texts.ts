@@ -74,6 +74,12 @@ const EN = {
   noNote: 'No markers.',
   noExpression: 'No arithmetic expression at the cursor.',
   noLineComment: 'This language has no line comment.',
+  invalidJson: (line: number, col: number) =>
+    `Not formatted: this JSON is not closed at line ${line}, column ${col}. Nothing was changed.`,
+  invalidXml: (line: number, col: number) =>
+    `Not formatted: this XML is not closed at line ${line}, column ${col}. Nothing was changed.`,
+  formatUnknown: 'Neither JSON nor XML: nothing to format here.',
+  formatTooLarge: 'Too much to format at once – at most 512 MB, also for the result.',
   resultCopied: 'Result copied.',
 };
 
@@ -130,6 +136,12 @@ export const EDITOR_TEXTS = translatable('editor', EN, {
     noNote: 'Keine Markierungen.',
     noExpression: 'Am Cursor steht kein Rechenausdruck.',
     noLineComment: 'Diese Sprache hat keinen Zeilenkommentar.',
+    invalidJson: (line: number, col: number) =>
+      `Nicht formatiert: Dieses JSON ist in Zeile ${line}, Spalte ${col} nicht geschlossen. Nichts wurde geändert.`,
+    invalidXml: (line: number, col: number) =>
+      `Nicht formatiert: Dieses XML ist in Zeile ${line}, Spalte ${col} nicht geschlossen. Nichts wurde geändert.`,
+    formatUnknown: 'Weder JSON noch XML: Hier gibt es nichts zu formatieren.',
+    formatTooLarge: 'Zu viel zum Formatieren – höchstens 512 MB, auch für das Ergebnis.',
     resultCopied: 'Ergebnis kopiert.',
   },
   fr: {
@@ -191,6 +203,12 @@ export const EDITOR_TEXTS = translatable('editor', EN, {
     noNote: 'Aucun marqueur.',
     noExpression: 'Aucune expression arithmétique au curseur.',
     noLineComment: 'Ce langage n’a pas de commentaire de ligne.',
+    invalidJson: (line: number, col: number) =>
+      `Non mis en forme : ce JSON n’est pas fermé à la ligne ${line}, colonne ${col}. Rien n’a été modifié.`,
+    invalidXml: (line: number, col: number) =>
+      `Non mis en forme : ce XML n’est pas fermé à la ligne ${line}, colonne ${col}. Rien n’a été modifié.`,
+    formatUnknown: 'Ni JSON ni XML : rien à mettre en forme ici.',
+    formatTooLarge: 'Trop pour une mise en forme – 512 Mo au plus, résultat compris.',
     resultCopied: 'Résultat copié.',
   },
   es: {
@@ -248,6 +266,13 @@ export const EDITOR_TEXTS = translatable('editor', EN, {
     noNote: 'Sin marcadores.',
     noExpression: 'No hay ninguna expresión aritmética en el cursor.',
     noLineComment: 'Este lenguaje no tiene comentario de línea.',
+    invalidJson: (line: number, col: number) =>
+      `Sin formato: este JSON no está cerrado en la línea ${line}, columna ${col}. No se cambió nada.`,
+    invalidXml: (line: number, col: number) =>
+      `Sin formato: este XML no está cerrado en la línea ${line}, columna ${col}. No se cambió nada.`,
+    formatUnknown: 'Ni JSON ni XML: aquí no hay nada que formatear.',
+    formatTooLarge:
+      'Demasiado para dar formato de una vez – como máximo 512 MB, también el resultado.',
     resultCopied: 'Resultado copiado.',
   },
   pl: {
@@ -304,6 +329,12 @@ export const EDITOR_TEXTS = translatable('editor', EN, {
     noNote: 'Brak znaczników.',
     noExpression: 'Pod kursorem nie ma wyrażenia arytmetycznego.',
     noLineComment: 'Ten język nie ma komentarza wierszowego.',
+    invalidJson: (line: number, col: number) =>
+      `Nie sformatowano: ten JSON nie jest zamknięty w wierszu ${line}, kolumnie ${col}. Nic nie zmieniono.`,
+    invalidXml: (line: number, col: number) =>
+      `Nie sformatowano: ten XML nie jest zamknięty w wierszu ${line}, kolumnie ${col}. Nic nie zmieniono.`,
+    formatUnknown: 'Ani JSON, ani XML: nie ma tu czego formatować.',
+    formatTooLarge: 'Za dużo do jednorazowego formatowania – najwyżej 512 MB, także dla wyniku.',
     resultCopied: 'Wynik skopiowany.',
   },
   ru: {
@@ -360,13 +391,31 @@ export const EDITOR_TEXTS = translatable('editor', EN, {
     noNote: 'Нет отметок.',
     noExpression: 'Под курсором нет арифметического выражения.',
     noLineComment: 'В этом языке нет строчного комментария.',
+    invalidJson: (line: number, col: number) =>
+      `Не отформатировано: этот JSON не закрыт в строке ${line}, столбце ${col}. Ничего не изменено.`,
+    invalidXml: (line: number, col: number) =>
+      `Не отформатировано: этот XML не закрыт в строке ${line}, столбце ${col}. Ничего не изменено.`,
+    formatUnknown: 'Ни JSON, ни XML: здесь нечего форматировать.',
+    formatTooLarge: 'Слишком много для форматирования — не более 512 МБ, включая результат.',
     resultCopied: 'Результат скопирован.',
   },
 });
 
 /** A notice code of the engine as text (`''` = nothing to say). */
 export function noticeText(code: string): string {
+  // `invalid_json:line:col`, `invalid_xml:line:col` (design 039)
+  const broken = /^invalid_(json|xml):(\d+):(\d+)$/.exec(code);
+  if (broken) {
+    const [line, col] = [Number(broken[2]), Number(broken[3])];
+    return broken[1] === 'json'
+      ? EDITOR_TEXTS.invalidJson(line, col)
+      : EDITOR_TEXTS.invalidXml(line, col);
+  }
   switch (code) {
+    case 'format_unknown':
+      return EDITOR_TEXTS.formatUnknown;
+    case 'format_too_large':
+      return EDITOR_TEXTS.formatTooLarge;
     case 'clipboard_empty':
       return EDITOR_TEXTS.clipboardEmpty;
     case 'clipboard_failed':

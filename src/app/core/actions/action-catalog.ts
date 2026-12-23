@@ -217,6 +217,9 @@ export const ACTIONS: readonly ActionDef[] = [
   E('edit.moveLinesDown', 'Move lines down', { type: 'moveLines', up: false }, { repeat: true }),
   E('edit.joinLines', 'Join lines', { type: 'joinLines' }, { repeat: true }),
   E('edit.toggleComment', 'Toggle line comment', { type: 'toggleComment' }),
+  // JSON and XML (design 039): the selections, or the whole document
+  E('edit.format', 'Format (JSON/XML)', { type: 'reformat', minify: false }),
+  E('edit.minify', 'Minify (JSON/XML)', { type: 'reformat', minify: true }),
   E('edit.trimTrailing', 'Remove trailing whitespace', { type: 'trimTrailingWhitespace' }),
   E('edit.indentToSpaces', 'Indentation to spaces', { type: 'convertIndentation', spaces: true }),
   E('edit.indentToTabs', 'Indentation to tabs', { type: 'convertIndentation', spaces: false }),

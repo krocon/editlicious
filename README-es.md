@@ -29,6 +29,8 @@ el mismo motor, un **componente web** para tus propias páginas
   ir a línea.
 - **Múltiples cursores y selección en columna**, ordenar líneas, cambiar mayúsculas/minúsculas, mover, duplicar y unir
   líneas, alternar comentarios de línea.
+- **Dar formato y compactar JSON y XML** – una línea de 100 MB se convierte en líneas legibles
+  (<kbd>Alt</kbd>+<kbd>Mayús</kbd>+<kbd>F</kbd>) y de nuevo en una sola; solo cambian los espacios, un deshacer recupera la línea.
 - **Resaltado de sintaxis** para más de 70 lenguajes y **trece esquemas de color**, de claros a oscuros.
 - **Selecciones que crecen** con cada doble clic – palabra, parte `snake_case`, segmento de ruta, paréntesis, línea,
   párrafo ([`docs/es/selection.md`](docs/es/selection.md)).

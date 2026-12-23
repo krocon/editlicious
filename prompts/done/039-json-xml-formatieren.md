@@ -2,7 +2,7 @@
 
 > **Slug:** `json-xml-formatieren` · **Herkunft:** Durchsicht vom 23.12.2026, Punkt 9 · **Braucht:** 003, 005,
 > 007, 035 (Zufallstests) · **Umfang:** M
-> Lies zuerst [000-arbeitsweise.md](000-arbeitsweise.md).
+> Lies zuerst [000-arbeitsweise.md](../000-arbeitsweise.md).
 
 ## Ziel
 

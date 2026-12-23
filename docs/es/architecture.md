@@ -86,6 +86,24 @@
 | `playwright` 1.66.1 (dev, Apache-2.0, versión fija) | Maneja el componente web en Chromium, Firefox y WebKit (`scripts/embed-e2e.mjs`): las reglas de origen de un worker y una CSP no se pueden probar en jsdom. La versión fija es la clave de la caché de navegadores en CI; los navegadores se descargan aparte | 034 |
 | `@angular/elements` (MIT, misma versión que Angular) | Convierte el componente del editor en Custom Element `<editlicious-editor>` (atributos ↔ inputs, eventos); solo en el bundle `pnpm build:element`, no en la app | 025 |
 
+## Dar formato y compactar JSON y XML (039)
+
+`Command::Reformat { minify }` (`edit.format` <kbd>Alt</kbd>+<kbd>Mayús</kbd>+<kbd>F</kbd>, `edit.minify`) trabaja
+sobre cada selección, o sobre todo el documento. `editor/format.rs` contiene funciones puras sobre los trozos del
+rope, byte a byte, sin árbol y sin recursión: una línea de 100 MB o un millón de niveles son solo un bucle más largo.
+Solo se reescribe el espacio en blanco entre los tokens – cadenas, números, literales, comentarios, texto y CDATA
+quedan byte a byte (`1.0`, `1e400`, `\u00e9` nunca se leen y se vuelven a escribir). JSON se toma con indulgencia
+(comentarios, comas finales, varios valores seguidos – JSON Lines sigue siendo un valor por línea); XML solo se
+parte y se sangra entre etiquetas sin texto entre ellas, `xml:space="preserve"` y el espacio que es todo el
+contenido de un elemento se conservan. El primer carácter decide qué es el texto (`<` XML, `{`/`[` JSON), después el
+lenguaje. Una cadena, un comentario, un corchete o una etiqueta sin cerrar no cambian nada y se nombran: aviso
+`invalid_json:línea:columna` / `invalid_xml:línea:columna`. La sangría y el fin de línea son los del documento; a más
+de 64 niveles se sangra como el nivel 64. Un paso de deshacer por el camino normal de edición. Límite de 512 MB para
+el texto y para el resultado (`format_too_large`).
+Medido (`measure_039`, compilación release): una línea de JSON, 100 MB → 12,8 M de líneas / 272 MB en 0,7 s, deshacer
+0,1 s, compactar 1,0 s; alrededor de 1,1 GB de memoria mientras el paso está en el historial (el texto antiguo y el
+nuevo se guardan allí como texto).
+
 ## Archivos que crecen (038)
 
 Un registro en el que aún se escribe. **El nuevo final sin volver a leer el archivo:** `Document::refresh_from_disk`

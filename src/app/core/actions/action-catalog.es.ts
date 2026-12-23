@@ -115,6 +115,8 @@ const FIXED: Record<string, string> = {
   'edit.moveLinesDown': 'Mover líneas hacia abajo',
   'edit.joinLines': 'Unir líneas',
   'edit.toggleComment': 'Alternar comentario de línea',
+  'edit.format': 'Dar formato (JSON/XML)',
+  'edit.minify': 'Compactar (JSON/XML)',
   'edit.trimTrailing': 'Eliminar espacios al final de línea',
   'edit.indentToSpaces': 'Convertir sangría a espacios',
   'edit.indentToTabs': 'Convertir sangría a tabulaciones',

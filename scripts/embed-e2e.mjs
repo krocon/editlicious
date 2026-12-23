@@ -249,6 +249,23 @@ try {
   const n = await page.evaluate(() => document.getElementById('a').find('fn'));
   check(n.total >= 1, `find() counts ${n.total}`);
 
+  // format and minify JSON (prompt 039): the same actions as in the app
+  const fmt = await page.evaluate(async () => {
+    const c = document.getElementById('c');
+    const before = await c.getValue();
+    const line = '{"n":[1.0,1e400],"s":"\\u00e9 é😀"}';
+    await c.setValue(line);
+    const ran = c.runAction('edit.format');
+    await c.runCommand({ type: 'frame' });
+    const formatted = await c.getValue();
+    await c.runCommand({ type: 'reformat', minify: true });
+    const minified = await c.getValue();
+    await c.setValue(before);
+    return { ran, formatted, same: minified === line };
+  });
+  check(fmt.ran && fmt.formatted.split('\n').length === 7 && fmt.formatted.includes('1e400') && fmt.formatted.includes('"\\u00e9 é😀"'), `edit.format makes lines (${JSON.stringify(fmt.formatted)})`);
+  check(fmt.same, 'minify gives the line back, character for character');
+
   // selection and ranges (prompt 027): exact with emoji and CRLF, replaceRange is one undo step
   const sel = await page.evaluate(async () => {
     const c = document.getElementById('c');

@@ -5,6 +5,7 @@ import { ActionService } from '../../core/actions/action.service';
 import { OS } from '../../core/actions/platform';
 import { docInfo, textFrame } from '../../../testing/fake-editor-api';
 import { formatSize, StatusBar } from './status-bar';
+import { noticeText } from './editor-texts';
 import { EditorApi } from '../../core/editor/editor-api';
 import { RecordingApi } from '../../core/recording/recording-api';
 import { SettingsApi } from '../../core/settings/settings-api';
@@ -129,5 +130,17 @@ describe('StatusBar while recording and playing (design 015 E11)', () => {
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('.marker-count')?.textContent).toContain('row · 7×');
+  });
+});
+
+describe('noticeText', () => {
+  it('names the place where JSON or XML is broken (design 039)', () => {
+    expect(noticeText('invalid_json:3:8')).toContain('line 3, column 8');
+    expect(noticeText('invalid_json:3:8')).toContain('JSON');
+    expect(noticeText('invalid_xml:12:1')).toContain('XML');
+    expect(noticeText('invalid_xml:12:1')).toContain('line 12, column 1');
+    expect(noticeText('format_unknown')).toContain('Neither JSON nor XML');
+    expect(noticeText('format_too_large')).toContain('512 MB');
+    expect(noticeText('something_else')).toBe('');
   });
 });

@@ -31,6 +31,8 @@ et, avec le même moteur, un **composant Web** pour vos propres pages
   défilement, aller à la ligne.
 - **Curseurs multiples et sélection en colonne**, tri des lignes, changement de casse, déplacer, dupliquer et joindre
   des lignes, basculer les commentaires de ligne.
+- **Mettre en forme et compacter JSON et XML** – une ligne de 100 Mo devient des lignes lisibles
+  (<kbd>Alt</kbd>+<kbd>Maj</kbd>+<kbd>F</kbd>), puis de nouveau une seule ; seuls les blancs changent, une annulation rétablit la ligne.
 - **Coloration syntaxique** pour plus de 70 langages et **treize thèmes de couleurs** du clair au sombre.
 - **Sélections qui s'étendent** à chaque double-clic – mot, partie `snake_case`, segment de chemin, parenthèses,
   ligne, paragraphe ([`docs/fr/selection.md`](docs/fr/selection.md)).

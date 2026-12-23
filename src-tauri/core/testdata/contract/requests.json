@@ -290,6 +290,10 @@
       "follow": true
     },
     {
+      "type": "reformat",
+      "minify": true
+    },
+    {
       "type": "setDecorations",
       "owner": "lint",
       "items": [
@@ -570,6 +574,14 @@
     },
     {
       "type": "toggleComment"
+    },
+    {
+      "type": "reformat",
+      "minify": false
+    },
+    {
+      "type": "reformat",
+      "minify": true
     },
     {
       "type": "trimTrailingWhitespace"

@@ -481,6 +481,13 @@ describe('EditliciousEditor (design 025)', () => {
     expect(ea.runAction('edit.toggleComment')).toBe(true);
     await flush();
     expect(api.commands.at(-1)?.cmd).toEqual({ type: 'toggleComment' });
+    // format and minify JSON/XML are actions of the element too (design 039)
+    expect(ea.runAction('edit.format')).toBe(true);
+    await flush();
+    expect(api.commands.at(-1)?.cmd).toEqual({ type: 'reformat', minify: false });
+    expect(ea.runAction('edit.minify')).toBe(true);
+    await flush();
+    expect(api.commands.at(-1)?.cmd).toEqual({ type: 'reformat', minify: true });
     host.commentA.set(['--', '#']);
     await fixture.whenStable();
     await flush();

@@ -3520,3 +3520,168 @@ fn following_survives_a_reload() {
     assert!(f.follow && f.read_only && s.following());
     assert_eq!(f.info.line_count, 2);
 }
+
+// ---------------------------------------------------------------- format and minify (039)
+
+fn reformat(s: &mut Session, minify: bool) -> Frame {
+    run(s, Command::Reformat { minify })
+}
+
+#[test]
+fn format_makes_a_long_json_line_readable_and_undo_brings_it_back() {
+    let line = r#"{"name":"é😀","n":[1.0,1e400,12345678901234567890],"deep":{"a":null}}"#;
+    let mut s = session(&format!("{line}\n"));
+    let f = reformat(&mut s, false);
+    assert_eq!(f.notice, None);
+    assert_eq!(
+        text(&s),
+        "{\n    \"name\": \"é😀\",\n    \"n\": [\n        1.0,\n        1e400,\n        12345678901234567890\n    ],\n    \"deep\": {\n        \"a\": null\n    }\n}\n"
+    );
+    // the caret stands at the start of what was formatted
+    assert_eq!(caret(&s), (0, 0));
+    // one step back: the one line, character for character
+    run(&mut s, Command::Undo);
+    assert_eq!(text(&s), format!("{line}\n"));
+    run(&mut s, Command::Redo);
+    // and small again: the same as minifying the original
+    reformat(&mut s, true);
+    assert_eq!(text(&s), format!("{line}\n"));
+    // nothing to do is no undo step
+    let rev = s.doc.revision();
+    reformat(&mut s, true);
+    assert_eq!(s.doc.revision(), rev);
+}
+
+#[test]
+fn format_uses_the_indentation_and_line_ending_of_the_document() {
+    let mut s = session("{\"a\":[1]}\r\n");
+    run(
+        &mut s,
+        Command::Configure {
+            tab_width: Some(2),
+            insert_spaces: Some(false),
+            detect: false,
+            wrap: None,
+            colors: None,
+            expand_weights: None,
+            math: None,
+            words: None,
+        },
+    );
+    reformat(&mut s, false);
+    assert_eq!(text(&s), "{\r\n\t\"a\": [\r\n\t\t1\r\n\t]\r\n}\r\n");
+}
+
+#[test]
+fn broken_json_or_xml_stays_as_it_is_and_the_notice_names_the_place() {
+    let broken = "{\n  \"a\": [1, 2,\n  \"b\": \"open\n}\n";
+    let mut s = session(broken);
+    let rev = s.doc.revision();
+    let f = reformat(&mut s, false);
+    // the string that is never closed begins in line 3, column 8
+    assert_eq!(f.notice.as_deref(), Some("invalid_json:3:8"));
+    assert_eq!(text(&s), broken);
+    assert_eq!(s.doc.revision(), rev);
+    let f = reformat(&mut s, true);
+    assert_eq!(f.notice.as_deref(), Some("invalid_json:3:8"));
+    let mut s = session("<a>\n  <b attr=\"x>\n</a>");
+    let f = reformat(&mut s, false);
+    assert_eq!(f.notice.as_deref(), Some("invalid_xml:2:3"));
+    assert_eq!(text(&s), "<a>\n  <b attr=\"x>\n</a>");
+    // what is neither says so
+    let mut s = session("just words");
+    assert_eq!(
+        reformat(&mut s, false).notice.as_deref(),
+        Some("format_unknown")
+    );
+    // nothing there: nothing happens
+    for empty in ["", "  \n\t\n"] {
+        let mut s = session(empty);
+        assert_eq!(reformat(&mut s, false).notice, None);
+        assert_eq!(text(&s), empty);
+    }
+}
+
+#[test]
+fn format_takes_every_selection_on_its_own_or_the_whole_document() {
+    let mut s = session("const a = {\"x\":[1,2]};\n    let b = <r><i/></r>;\nrest {\"y\":1}\n");
+    run(
+        &mut s,
+        Command::Select {
+            sels: vec![
+                Sel {
+                    anchor: Pos::new(0, 10),
+                    head: Pos::new(0, 21),
+                },
+                Sel {
+                    anchor: Pos::new(1, 12),
+                    head: Pos::new(1, 23),
+                },
+            ],
+        },
+    );
+    let f = reformat(&mut s, false);
+    assert_eq!(f.notice, None);
+    // JSON in the first, XML in the second (the first character decides); the second stands in
+    // an indented line and keeps that indentation; the rest is untouched
+    assert_eq!(
+        text(&s),
+        "const a = {\n    \"x\": [\n        1,\n        2\n    ]\n};\n    let b = <r>\n        <i/>\n    </r>;\nrest {\"y\":1}\n"
+    );
+    run(&mut s, Command::Undo);
+    assert_eq!(
+        text(&s),
+        "const a = {\"x\":[1,2]};\n    let b = <r><i/></r>;\nrest {\"y\":1}\n"
+    );
+    // a broken selection: nothing changes anywhere
+    run(
+        &mut s,
+        Command::Select {
+            sels: vec![
+                Sel {
+                    anchor: Pos::new(0, 10),
+                    head: Pos::new(0, 21),
+                },
+                Sel {
+                    anchor: Pos::new(2, 5),
+                    head: Pos::new(2, 9),
+                },
+            ],
+        },
+    );
+    let f = reformat(&mut s, false);
+    assert_eq!(f.notice.as_deref(), Some("invalid_json:3:6"));
+    assert!(text(&s).starts_with("const a = {\"x\":[1,2]};"));
+}
+
+#[test]
+fn format_keeps_a_byte_order_mark_and_respects_read_only() {
+    let mut s = session("\u{feff}{\"a\":1}");
+    reformat(&mut s, false);
+    assert_eq!(text(&s), "\u{feff}{\n    \"a\": 1\n}");
+    reformat(&mut s, true);
+    assert_eq!(text(&s), "\u{feff}{\"a\":1}");
+    run(&mut s, Command::SetReadOnly { read_only: true });
+    let e = s
+        .run(
+            Command::Reformat { minify: false },
+            &mut MemoryClipboard::default(),
+        )
+        .unwrap_err();
+    assert_eq!(e.code, crate::error::FsErrorCode::ReadOnly);
+    assert_eq!(text(&s), "\u{feff}{\"a\":1}");
+}
+
+#[test]
+fn format_knows_xml_by_its_first_character_and_keeps_every_character_of_text() {
+    let xml =
+        "<?xml version=\"1.0\"?><doc><p>Text  with <b>two</b>  spaces </p><empty/><v> 1 </v></doc>";
+    let mut s = session(xml);
+    reformat(&mut s, false);
+    assert_eq!(
+        text(&s),
+        "<?xml version=\"1.0\"?>\n<doc>\n    <p>Text  with <b>two</b>  spaces </p>\n    <empty/>\n    <v> 1 </v>\n</doc>"
+    );
+    reformat(&mut s, true);
+    assert_eq!(text(&s), xml);
+}

@@ -263,6 +263,14 @@ pub enum Command {
     /// comment already (prompt 031); one undo step. Without a line comment for the language:
     /// notice `no_line_comment`.
     ToggleComment,
+    /// Formats JSON or XML – or, with `minify`, takes out the white space between its tokens
+    /// (design 039): every selection on its own, the whole document without one; one undo
+    /// step. Nothing but white space changes. Notices: `invalid_json:line:col`,
+    /// `invalid_xml:line:col` (nothing is changed), `format_unknown`, `format_too_large`.
+    Reformat {
+        #[serde(default)]
+        minify: bool,
+    },
     /// What starts a line comment, given from outside (prompt 031 E7): the first mark is set,
     /// all are recognised when removing. `None` (or no marks) = those of the language.
     SetLineComment {
@@ -406,6 +414,7 @@ impl Command {
                 | Command::ReplaceRange { .. }
                 | Command::InsertSnippet { .. }
                 | Command::ToggleComment
+                | Command::Reformat { .. }
         )
     }
 }

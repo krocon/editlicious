@@ -27,6 +27,8 @@ gebaut mit [Tauri 2](https://tauri.app), Angular 22 (zoneless, Signals) und Rust
 - **Suchen und Ersetzen** mit regulären Ausdrücken, Markierung für jeden Treffer neben der Scrollleiste, Gehe zu Zeile.
 - **Mehrere Cursor und Spaltenauswahl**, Zeilen sortieren, Groß-/Kleinschreibung ändern, Zeilen verschieben,
   duplizieren und verbinden, Zeilenkommentare umschalten.
+- **JSON und XML formatieren und verdichten** – aus einer Zeile mit 100 MB werden lesbare Zeilen
+  (<kbd>Alt</kbd>+<kbd>Umschalt</kbd>+<kbd>F</kbd>) und wieder eine; nur Leerraum ändert sich, ein Undo stellt die Zeile wieder her.
 - **Syntaxfarben** für mehr als 70 Sprachen und **dreizehn Farbschemata** von hell bis dunkel.
 - **Auswahlen, die wachsen** mit jedem Doppelklick – Wort, `snake_case`-Teil, Pfadsegment, Klammern, Zeile,
   Absatz ([`docs/de/selection.md`](docs/de/selection.md)).

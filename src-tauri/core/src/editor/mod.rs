@@ -7,6 +7,7 @@ pub mod comment;
 pub mod complete;
 pub mod deco;
 pub mod expand;
+pub mod format;
 pub mod hints;
 pub mod layout;
 pub mod model;
@@ -944,6 +945,7 @@ impl Session {
                 caret,
             } => self.replace_range(from, to, &text, caret)?,
             Command::ToggleComment => self.toggle_comment()?,
+            Command::Reformat { minify } => self.reformat(minify)?,
             Command::SetLineComment { marks } => {
                 self.set_line_comment(marks);
                 reveal = Reveal::No;

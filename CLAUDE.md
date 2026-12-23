@@ -133,7 +133,10 @@ src-tauri/                    Rust (Tauri 2), Crate `editlicious`, Lib `ed_lib`
                               complete (Wort-Vervollständigung: Präfix, Kandidaten, Lexikon),
                               snippet (Textbausteine: Parser, Platzhalter-Modus – 030), deco (Markierungen
                               von außen – 029), track (Positionen wandern über das Änderungsprotokoll),
-                              comment (Zeilenkommentar umschalten, Zeichen je Sprache – 031)
+                              comment (Zeilenkommentar umschalten, Zeichen je Sprache – 031),
+                              format (JSON/XML formatieren und verdichten: reine Funktionen über die Stücke
+                              des Ropes, ohne Baum und Rekursion – 039; Fälle in testdata/format.cases.json,
+                              `UPDATE_FORMAT_CASES=1` schreibt sie neu)
     lexicon/*.txt             Wortlisten je Sprache für die Vervollständigung (023)
     src/math.rs               Rechen-Parser (Vorlage MathParser): Rangfolge, Funktionen, Zahlenformate
     testdata/document.cases.json  datengetriebene Bearbeitungsfälle; math.cases.json Rechenfälle
