@@ -23,6 +23,12 @@ pub struct SessionEntry {
     /// Marked words by colour (design 019).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub markers: Vec<Option<String>>,
+    /// The encoding the user chose for this file (design 032 E7) – opened with it again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub encoding: Option<String>,
+    /// The user opened it as text although it does not look like text (design 032 E7).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub as_text: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -80,6 +86,13 @@ pub fn sanitize(mut s: SessionFile) -> SessionFile {
             {
                 *m = None;
             }
+        }
+        // an encoding we cannot read (hand-edited, older version): guess as usual
+        if f.encoding
+            .as_deref()
+            .is_some_and(|e| ed_core::document::encoding_for_label(e).is_err())
+        {
+            f.encoding = None;
         }
     }
     s.recent.retain(|p| valid_path(p));
@@ -145,6 +158,62 @@ mod tests {
     }
 
     #[test]
+    fn the_chosen_encoding_is_kept_and_checked() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |n: &str| {
+            if cfg!(windows) {
+                format!("C:\\{n}")
+            } else {
+                format!("/{n}")
+            }
+        };
+        let json = serde_json::json!({
+            "version": 1,
+            "files": [
+                {"path": path("a.txt"), "encoding": "windows-1251"},
+                {"path": path("b.bin"), "asText": true},
+                {"path": path("c.txt"), "encoding": "klingon"},
+                {"path": path("d.txt"), "encoding": 7, "asText": "yes"},
+                {"path": path("e.txt")}
+            ]
+        });
+        std::fs::write(path_in(dir.path()), json.to_string()).unwrap();
+        let s = load(dir.path()).value;
+        // one entry of the wrong shape spoils the whole file – it is kept as `.bad`
+        assert!(s.files.is_empty());
+        let json = serde_json::json!({
+            "version": 1,
+            "files": [
+                {"path": path("a.txt"), "encoding": "windows-1251"},
+                {"path": path("b.bin"), "asText": true},
+                {"path": path("c.txt"), "encoding": "klingon"},
+                {"path": path("e.txt")}
+            ]
+        });
+        std::fs::write(path_in(dir.path()), json.to_string()).unwrap();
+        let s = load(dir.path()).value;
+        let seen: Vec<_> = s
+            .files
+            .iter()
+            .map(|f| (f.encoding.as_deref(), f.as_text))
+            .collect();
+        assert_eq!(
+            seen,
+            vec![
+                (Some("windows-1251"), false),
+                (None, true),
+                (None, false),
+                (None, false)
+            ]
+        );
+        // written again: only what was decided
+        save(dir.path(), s).unwrap();
+        let text = std::fs::read_to_string(path_in(dir.path())).unwrap();
+        assert_eq!(text.matches("encoding").count(), 1);
+        assert_eq!(text.matches("asText").count(), 1);
+    }
+
+    #[test]
     fn round_trip_and_sanitize() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(load(dir.path()).value, SessionFile::default());
@@ -157,7 +226,7 @@ mod tests {
                     line: 3,
                     ch: 1,
                     top: 2.5,
-                    markers: vec![],
+                    ..Default::default()
                 },
                 SessionEntry {
                     path: "relative.txt".into(),

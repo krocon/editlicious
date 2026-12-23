@@ -8,6 +8,8 @@ pub mod registry;
 pub mod save;
 
 #[cfg(test)]
+mod load_tests;
+#[cfg(test)]
 mod tests;
 
 use crate::error::{FsError, FsErrorCode};

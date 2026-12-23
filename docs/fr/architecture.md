@@ -35,12 +35,12 @@
 | Commande | Rôle | Prompt |
 |---|---|---|
 | `get_app_info` | Nom, version, OS, architecture | 001 |
-| `open_document(path, loadId, onEvent)` / `cancel_load(loadId)` | Charger un fichier dans une nouvelle session (flux continu, progression, annulation) | 002/003 |
+| `open_document(path, loadId, encoding?, asText?, onEvent)` / `cancel_load(loadId)` | Charger un fichier dans une nouvelle session (flux continu, progression, annulation). UTF-16 sans BOM est reconnu, quelques octets NUL restent du texte (événement `nulBytes`) ; ce qui ne ressemble pas à du texte échoue avec `binary_file`, sauf si `encoding` (sans deviner) ou `asText` demande de l’ouvrir | 002/003/032 |
 | `new_document(lineEnding?)` / `close_document(id)` / `document_info(id)` | Gérer les sessions | 002/003 |
 | `editor_command(id, cmd) -> Frame` | **Toute** action d'édition (déplacement, frappe, souris, défilement, annulation, presse-papiers) ; réponse = frame à dessiner | 003 |
 | `save_document(id, req)` | Enregistrement atomique, Enregistrer sous, avec encodage | 002 |
 | `startup_paths` | Fichiers passés en ligne de commande | 003 |
-| `reload_document(id, encoding?)` / `disk_state(id)` | Détecter les modifications externes et recharger | 004 |
+| `reload_document(id, encoding?, onlyIfClean?, asText?)` / `disk_state(id)` | Détecter les modifications externes et recharger – de la façon dont le fichier a été ouvert | 004/032 |
 | `pick_open_files(near)` / `pick_save_path(name, near)` | Boîtes de dialogue fichiers natives (API Rust uniquement) | 004 |
 | `open_path_start(near)` / `resolve_open_path(input, near)` / `complete_open_path(input, near)` | « Ouvrir un chemin… » : dossier de départ, validation du chemin saisi (`~`, guillemets, `file://`, relatif), entrées du dossier pour la complétion (`path_input.rs`) | 024 |
 | `read_clipboard_text()` / `write_clipboard_text(text)` | Presse-papiers pour les petits champs texte (recherche, « Ouvrir un chemin… »), car le menu natif macOS intercepte ⌘C/⌘X/⌘V avant la WebView ; 1 Mio max | 024 |

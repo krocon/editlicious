@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { EditorApi } from '../../core/editor/editor-api';
 import { WorkspaceApi } from '../../core/workspace/workspace-api';
 import { AskService } from '../../shared/ask/ask.service';
+import { PickService } from '../../shared/pick/pick.service';
 import { docInfo, FakeEditorApi, textFrame } from '../../../testing/fake-editor-api';
 import { FakeWorkspaceApi } from '../../../testing/fake-workspace-api';
 import { SettingsStore } from '../settings/settings.store';
@@ -27,7 +28,14 @@ function setup() {
     asked.push(q.title);
     return Promise.resolve(answers.shift() ?? q.cancel);
   });
-  return { api, ws, store, answers, asked };
+  // the encoding picker answers with `picks` (nothing left = cancelled)
+  const picks: (string | null)[] = [];
+  const picked: string[][] = [];
+  vi.spyOn(TestBed.inject(PickService), 'pick').mockImplementation((r) => {
+    picked.push(r.options.map((o) => o.id));
+    return Promise.resolve(picks.shift() ?? null);
+  });
+  return { api, ws, store, answers, asked, picks, picked };
 }
 
 /** Dirty in the store (last frame) and in the engine (what `info` answers). */
@@ -234,5 +242,124 @@ describe('DocumentsStore', () => {
     store.move(store.docs()[2].id, 0);
     expect(store.docs().map((d) => d.info.path)).toEqual(['/c', '/a', '/b']);
     expect(docInfo().name).toBe('Untitled');
+  });
+
+  describe('files that do not look like text (design 032)', () => {
+    it('asks and opens as text, with an encoding, or not at all', async () => {
+      const { store, api, answers, asked, picks, picked } = setup();
+      await store.start();
+      api.binary.add('/b/data.bin');
+
+      answers.push('cancel');
+      await store.openPaths(['/b/data.bin']);
+      expect(asked).toEqual(['Not a text file?']);
+      expect(store.docs().some((d) => d.info.path === '/b/data.bin')).toBe(false);
+      // cancelled: no failure message
+      expect(store.message()).toBe('');
+
+      answers.push('text');
+      await store.openPaths(['/b/data.bin']);
+      expect(api.openedHow.at(-1)).toEqual({ path: '/b/data.bin', how: { asText: true } });
+      expect(store.active()?.how).toEqual({ asText: true });
+      await store.close();
+
+      answers.push('encoding');
+      picks.push('windows-1252');
+      await store.openPaths(['/b/data.bin']);
+      expect(picked).toEqual([api.encodings]);
+      expect(api.openedHow.at(-1)?.how).toEqual({ encoding: 'windows-1252' });
+      expect(store.active()?.info.encoding).toBe('windows-1252');
+      await store.close();
+
+      // the picker cancelled: nothing opens
+      answers.push('encoding');
+      await store.openPaths(['/b/data.bin']);
+      expect(store.docs().some((d) => d.info.path === '/b/data.bin')).toBe(false);
+      expect(asked.length).toBe(4);
+    });
+
+    it('asks once per file and opens the others all the same', async () => {
+      const { store, api, answers, asked } = setup();
+      await store.start();
+      api.binary.add('/b/one.bin').add('/b/two.bin');
+      answers.push('cancel', 'text');
+      await store.openPaths(['/b/a.txt', '/b/one.bin', '/b/b.txt', '/b/two.bin']);
+      expect(asked.length).toBe(2);
+      expect(store.docs().map((d) => d.info.path)).toEqual(['/b/a.txt', '/b/b.txt', '/b/two.bin']);
+      expect(store.active()?.info.path).toBe('/b/two.bin');
+    });
+
+    it('restores the session the way the user decided, without asking', async () => {
+      const { store, api, ws, asked } = setup();
+      api.binary.add('/s/data.bin').add('/s/now.bin');
+      ws.session = {
+        ...ws.session,
+        files: [
+          { path: '/s/a.txt', line: 0, ch: 0, top: 0, encoding: 'windows-1251' },
+          { path: '/s/data.bin', line: 0, ch: 0, top: 0, asText: true },
+          // looked like text last time, does not any more: no question at the start
+          { path: '/s/now.bin', line: 0, ch: 0, top: 0 },
+          { path: '/s/b.txt', line: 0, ch: 0, top: 0 },
+        ],
+      };
+      await store.start();
+      expect(asked).toEqual([]);
+      expect(api.openedHow.map((o) => o.how)).toEqual([
+        { encoding: 'windows-1251' },
+        { asText: true },
+        {},
+        {},
+      ]);
+      expect(store.docs().map((d) => d.info.path)).toEqual(['/s/a.txt', '/s/data.bin', '/s/b.txt']);
+      await store.persist();
+      const files = ws.savedSessions.at(-1)!.files;
+      expect(files.map((f) => [f.encoding, f.asText])).toEqual([
+        ['windows-1251', undefined],
+        [undefined, true],
+        [undefined, undefined],
+      ]);
+    });
+
+    it('remembers an encoding chosen later and reloads with it', async () => {
+      const { store, api, ws, answers } = setup();
+      await store.start();
+      await store.openPaths(['/e/a.txt']);
+      const id = store.activeId()!;
+      answers.push('reopen');
+      await store.changeEncoding(id, 'windows-1252');
+      expect(store.active()?.how).toEqual({ encoding: 'windows-1252' });
+      await store.persist();
+      expect(ws.savedSessions.at(-1)?.files[0].encoding).toBe('windows-1252');
+      // changed on disk: read again in the chosen encoding
+      api.disk.set(id, { changed: true, missing: false });
+      await store.checkDisk();
+      expect(api.reloadEncodings.at(-1)).toBe('windows-1252');
+      // converting is a decision too
+      answers.push('convert');
+      await store.changeEncoding(id, 'UTF-16LE');
+      expect(store.active()?.how).toEqual({ encoding: 'UTF-16LE' });
+    });
+
+    it('reloads a file opened as text as text', async () => {
+      const { store, api, answers } = setup();
+      await store.start();
+      api.binary.add('/b/data.bin');
+      answers.push('text');
+      await store.openPaths(['/b/data.bin']);
+      const id = store.activeId()!;
+      api.disk.set(id, { changed: true, missing: false });
+      await store.checkDisk();
+      expect(api.reloadAsText.at(-1)).toBe(true);
+    });
+
+    it('says that a file holds NUL bytes', async () => {
+      const { store, api, asked } = setup();
+      await store.start();
+      api.withNul.add('/l/app.log');
+      await store.openPaths(['/l/app.log']);
+      expect(asked).toEqual([]);
+      expect(store.message()).toContain('NUL');
+      expect(store.active()?.info.path).toBe('/l/app.log');
+    });
   });
 });

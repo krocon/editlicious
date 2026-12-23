@@ -1,10 +1,11 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { EditorApi } from '../../core/editor/editor-api';
-import { DocInfo, Frame } from '../../core/editor/editor.models';
+import { DocInfo, Frame, OpenHow } from '../../core/editor/editor.models';
 import { describeFsError, FsError, toFsError } from '../../core/errors/fs-error';
 import { WorkspaceApi } from '../../core/workspace/workspace-api';
 import { SessionFile, TabsMode } from '../../core/workspace/workspace.models';
 import { AskService } from '../../shared/ask/ask.service';
+import { PickService } from '../../shared/pick/pick.service';
 import { FindStore } from '../find/find.store';
 import { SettingsStore } from '../settings/settings.store';
 import { DOC_TEXTS as T } from './documents-texts';
@@ -17,6 +18,8 @@ export interface OpenDoc {
   top: number;
   /** Marked words by colour (design 019), kept in the session. */
   markers?: (string | null)[];
+  /** What the user decided when opening it – kept in the session (design 032 E7). */
+  how?: OpenHow;
 }
 
 /** Files shown in the "recent" list (and kept in the session file). */
@@ -34,6 +37,7 @@ export class DocumentsStore {
   private readonly api = inject(EditorApi);
   private readonly ws = inject(WorkspaceApi);
   private readonly ask = inject(AskService);
+  private readonly picker = inject(PickService);
   private readonly find = inject(FindStore);
   private readonly settings = inject(SettingsStore);
 
@@ -90,7 +94,12 @@ export class DocumentsStore {
       await this.openPaths(paths);
     } else if (session && session.files.length > 0 && this.settings.settings().restoreSession) {
       for (const f of session.files) {
-        const doc = await this.load(f.path, false);
+        // opened the way the user decided last time, without asking again (design 032 E7)
+        const how: OpenHow = {
+          ...(f.encoding ? { encoding: f.encoding } : {}),
+          ...(f.asText ? { asText: true } : {}),
+        };
+        const doc = await this.load(f.path, false, how, false);
         if (doc) await this.restore(doc.id, f.line, f.ch, f.top, f.markers);
       }
       const active = this.docs()[session.active] ?? this.docs()[0];
@@ -140,6 +149,8 @@ export class DocumentsStore {
           ch: d.ch,
           top: d.top,
           ...(d.markers?.some((m) => m) ? { markers: d.markers } : {}),
+          ...(d.how?.encoding ? { encoding: d.how.encoding } : {}),
+          ...(d.how?.asText ? { asText: true } : {}),
         })),
         active,
         recent: this.recent(),
@@ -208,7 +219,16 @@ export class DocumentsStore {
     if (last && blank && this.docs().length > 1) await this.dropDoc(blank.id);
   }
 
-  private async load(path: string, activate: boolean): Promise<OpenDoc | null> {
+  /**
+   * Opens `path` (or shows it if it is open). `how` = what the user decided about it; a file
+   * that does not look like text is asked about when `ask` allows it (design 032 E4).
+   */
+  private async load(
+    path: string,
+    activate: boolean,
+    how: OpenHow = {},
+    ask = true,
+  ): Promise<OpenDoc | null> {
     const existing = this.docs().find((d) => d.info.path === path);
     if (existing) {
       this.remember(path);
@@ -217,24 +237,66 @@ export class DocumentsStore {
     }
     const name = baseName(path);
     this.loading.set({ name, progress: 0 });
+    let failure: FsError;
     try {
-      const l = this.api.open(path, (e) =>
-        this.loading.set({ name, progress: e.total ? e.loaded / e.total : 1 }),
+      const l = this.api.open(
+        path,
+        (e) => {
+          if (e.kind === 'nulBytes') this.message.set(T.nulBytes(name));
+          else this.loading.set({ name, progress: e.total ? e.loaded / e.total : 1 });
+        },
+        how,
       );
       const info = await l.done;
       this.remember(path);
-      return this.add(info, activate);
+      return this.add(info, activate, how);
     } catch (e) {
-      this.message.set(T.openFailed(name, describeFsError(toFsError(e))));
-      return null;
+      failure = toFsError(e);
     } finally {
       this.loading.set(null);
     }
+    if (failure.code === 'binary_file' && ask && !how.encoding && !how.asText) {
+      const decided = await this.askHow(name);
+      return decided ? this.load(path, activate, decided, false) : null;
+    }
+    this.message.set(T.openFailed(name, describeFsError(failure)));
+    return null;
   }
 
-  private add(info: DocInfo, activate = true): OpenDoc {
+  /** "‹name› does not look like text. Open it anyway?" – `null` = no. */
+  private async askHow(name: string): Promise<OpenHow | null> {
+    const answer = await this.ask.ask({
+      title: T.notTextTitle,
+      message: T.notText(name),
+      buttons: [
+        { id: 'cancel', label: T.cancel },
+        { id: 'encoding', label: T.openWithEncoding },
+        { id: 'text', label: T.openAsText, primary: true },
+      ],
+      cancel: 'cancel',
+    });
+    if (answer === 'text') return { asText: true };
+    if (answer !== 'encoding') return null;
+    const names = await this.api.listEncodings().catch((): string[] => []);
+    const encoding = await this.picker.pick({
+      title: T.pickEncoding(name),
+      placeholder: T.pickEncodingPlaceholder,
+      options: names.map((n) => ({ id: n, label: n })),
+    });
+    return encoding ? { encoding } : null;
+  }
+
+  /** Remembers what the user decided about an open file. */
+  private setHow(id: number, how: OpenHow): void {
+    this.docs.update((docs) => docs.map((d) => (d.id === id ? { ...d, how } : d)));
+  }
+
+  private add(info: DocInfo, activate = true, how: OpenHow = {}): OpenDoc {
     const doc: OpenDoc = { id: info.id, info, line: 0, ch: 0, top: 0 };
-    const i = this.docs().findIndex((d) => d.id === this.activeId());
+    if (how.encoding || how.asText) doc.how = how;
+    // next to the active tab when it becomes the active one; in the background (session
+    // restore, opened by an AI) at the end – the session keeps its order
+    const i = activate ? this.docs().findIndex((d) => d.id === this.activeId()) : -1;
     this.docs.update((docs) => {
       const next = [...docs];
       next.splice(i < 0 ? next.length : i + 1, 0, doc);
@@ -274,6 +336,7 @@ export class DocumentsStore {
     if (!path) return false;
     const ok = await this.write(d, encoding ? { path, encoding } : { path });
     if (ok) this.remember(path);
+    if (ok && encoding) this.setHow(d.id, { encoding });
     return ok;
   }
 
@@ -374,11 +437,13 @@ export class DocumentsStore {
       cancel: 'cancel',
     });
     if (answer === 'convert') {
-      await this.write(d, { encoding });
+      // the file is in that encoding now: the next start reads it so (design 032 E7)
+      if (await this.write(d, { encoding })) this.setHow(id, { encoding });
     } else if (answer === 'reopen') {
       try {
         const info = await this.api.reload(id, encoding);
         this.updateInfo(info);
+        this.setHow(id, { encoding });
         this.message.set(T.reopened(info.name, info.encoding));
         this.reloaded.update((n) => n + 1);
       } catch (e) {
@@ -524,7 +589,12 @@ export class DocumentsStore {
         if (reload) {
           try {
             // the store's dirty flag may be a frame behind: Rust checks again (review #3)
-            const info = await this.api.reload(d.id, undefined, !d.info.dirty);
+            const info = await this.api.reload(
+              d.id,
+              d.how?.encoding,
+              !d.info.dirty,
+              d.how?.asText ?? false,
+            );
             this.updateInfo(info);
             this.message.set(T.reloaded(info.name));
             this.reloaded.update((n) => n + 1);

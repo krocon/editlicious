@@ -15,8 +15,8 @@
 
 - Prompt-Liste und Status: `prompts/README.md`; Auftrag: `prompts/000-start.md`; Regeln: `prompts/000-arbeitsweise.md`.
 - 026–030 sind die Erweiterungen der Web Component für Schema Commander (dort `prompts/editlicious/` E1–E5).
-- 032–041 (offen) stammen aus der Durchsicht vom 23.12.2026: belegte Fehler, Datensicherheit, große Dateien,
-  Barrierefreiheit, Tests, Pipeline – in dieser Reihenfolge abarbeiten.
+- 032–041 stammen aus der Durchsicht vom 23.12.2026: belegte Fehler, Datensicherheit, große Dateien,
+  Barrierefreiheit, Tests, Pipeline – in dieser Reihenfolge abarbeiten (Stand je Prompt: `prompts/README.md`).
 - Erledigte Prompts samt Design-Dokument liegen in `prompts/done/`; Kürzel wie „002 E4“ in Code und Doku verweisen auf
   Entscheidungen dort.
 - **Arbeitsweise (Marc, 26.10.2026):** Prompts selbständig nacheinander, nach jedem Prompt Commit + Push auf `main`.
@@ -40,6 +40,7 @@
 | Video rendern | `editlicious render <skript> -o out.mp4 …` bzw. `cargo run -p ed-video --release -- …`; Golden-Images neu: `UPDATE_GOLDEN=1 cargo test -p ed-video` |
 | MCP-Sidecar | `pnpm mcp:dev` (Debug neben der Debug-App), `pnpm mcp:build [triple]` (Release nach `src-tauri/binaries/`) |
 | Debug-App ohne Bundle | `pnpm tauri build --debug --no-bundle` → `src-tauri/target/debug/editlicious` |
+| Ende-zu-Ende in der echten App | nach Debug-Build und `pnpm mcp:dev`: `node scripts/app-e2e.mjs [NNN]` – eigener leerer Home-Ordner, steuert die App über den MCP-Sidecar; läuft neben einem geöffneten editlicious (`EDITLICIOUS_E2E`, nur Debug-Builds) |
 | Icons neu erzeugen | `pnpm tauri icon src-tauri/icons/source/app-icon.svg -o src-tauri/icons` (danach `android/`, `ios/` löschen) |
 
 ## 3. Layout
@@ -99,7 +100,8 @@ src-tauri/                    Rust (Tauri 2), Crate `editlicious`, Lib `ed_lib`
   src/model.rs                DTOs der App (serde camelCase); `document`, `error` kommen aus ed-core
   core/                       Crate `ed-core` (Workspace-Mitglied): Editor-Engine ohne Tauri
     src/error.rs              FsError { code, message, path }
-    src/document/             Rope, load (Encoding/BOM/Zeilenenden), save (atomar), history (Undo), registry, model
+    src/document/             Rope, load (Encoding/BOM/Zeilenenden, UTF-16 ohne BOM, NUL-Bytes, Raten an der
+                              ersten Nicht-UTF-8-Stelle – 032), save (atomar), history (Undo), registry, model
     src/highlight.rs          Syntax-Hervorhebung (syntect, Checkpoints, Hintergrund-Aufholen, Stilklassen)
     src/search.rs             Suchen/Ersetzen in Zeilenblöcken (regex), Zählen auf Schnappschuss
     src/editor/               Sitzung (Cursor, Befehle, Scroll, Frames), layout (Zellen, Grapheme), words,
@@ -176,7 +178,8 @@ site/                         Werbe-Webseite (index.html ohne JS) + demo/ (Engin
   kombinierende Zeichen), alle Zeilenenden, BOMs, Legacy-Encodings, große Dateien (ignored-Tests mit Messung).
 - **Angular**: Vitest (`*.spec.ts` neben dem Code), Stores und Komponenten mit Fakes/In-Memory-Dokumenten.
 - **Ende-zu-Ende**: echte App starten und die Akzeptanzkriterien durchspielen; Testdateien per Generator, nie in
-  echten Nutzerdaten schreiben.
+  echten Nutzerdaten schreiben. `scripts/app-e2e.mjs` macht das je Prompt als Szenario (über MCP, ohne Klicks);
+  Rückfragen und Auswahllisten decken die Frontend-Tests ab.
 - Jeder Bugfix bekommt zuerst einen roten Test.
 
 ## 6. Git & Zusammenarbeit

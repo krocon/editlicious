@@ -40,10 +40,18 @@ export interface DiskState {
   missing: boolean;
 }
 
-export interface LoadEvent {
-  kind: 'progress';
-  loaded: number;
-  total: number;
+export type LoadEvent =
+  | { kind: 'progress'; loaded: number; total: number }
+  /** The file holds NUL bytes and was opened as text all the same (design 032 E2). */
+  | { kind: 'nulBytes' };
+
+/**
+ * What the user decided about a file (Rust `LoadOptions`, design 032 E5): read it in this
+ * encoding without guessing, or as text although it does not look like text.
+ */
+export interface OpenHow {
+  encoding?: string;
+  asText?: boolean;
 }
 
 export interface SaveRequest {

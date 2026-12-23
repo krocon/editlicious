@@ -3183,3 +3183,39 @@ fn wrapped_view_after_shortening_a_long_line() {
     assert_eq!(f.left, 0.0);
     assert_eq!(f.max_width, 5);
 }
+
+/// Design 032 E2: a NUL is a character like any other – shown as ␀, found, copied, typed over.
+#[test]
+fn nul_characters_are_shown_found_and_copied() {
+    let mut s = session("log\0\0line\nnext\0\n");
+    let f = run(&mut s, Command::Frame);
+    let ctrl: Vec<(usize, &str)> = f.lines[0]
+        .runs
+        .iter()
+        .filter(|r| r.kind == RunKind::Ctrl)
+        .map(|r| (r.cell, r.text.as_str()))
+        .collect();
+    assert_eq!(ctrl, vec![(3, "\u{2400}\u{2400}")]);
+    // found with a regular expression and literally
+    for (pattern, regex) in [("\\x00+", true), ("\0", false)] {
+        let f = run(
+            &mut s,
+            Command::Find {
+                query: crate::search::Query {
+                    pattern: pattern.into(),
+                    regex,
+                    ..Default::default()
+                },
+                backwards: false,
+                incremental: true,
+            },
+        );
+        assert_eq!((f.caret_line, f.anchor_ch), (0, 3), "{pattern:?}");
+    }
+    // copied as it is
+    let mut clip = MemoryClipboard::default();
+    s.run(Command::SelectAll, &mut clip).unwrap();
+    s.run(Command::Copy, &mut clip).unwrap();
+    assert_eq!(clip.0.as_deref(), Some("log\0\0line\nnext\0\n"));
+    assert_eq!(text(&s), "log\0\0line\nnext\0\n");
+}

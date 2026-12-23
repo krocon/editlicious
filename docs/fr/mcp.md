@@ -39,7 +39,7 @@ Les lignes et les colonnes commencent à 1 ; sans `id`, un outil agit sur le doc
 
 | Outil | |
 |---|---|
-| `list_documents`, `open_document(path)`, `new_document`, `activate_document(id)`, `save_document(id, path?)` | documents et onglets |
+| `list_documents`, `open_document(path, encoding?, as_text?)`, `new_document`, `activate_document(id)`, `save_document(id, path?)` | documents et onglets – ce qui ne ressemble pas à du texte est refusé (`binary_file`), sauf avec `as_text` ou un `encoding` |
 | `get_state(id)` | révision, lignes, encodage, fin de ligne, non enregistré, sélections |
 | `read_range(id, from_line, to_line?, max_chars?)`, `find(id, pattern, regex?, case?, word?, max_hits?)` | lecture bornée |
 | `goto(id, line, column?)`, `select(id, from, to)` | curseur et sélection |

@@ -8,6 +8,10 @@ export interface SessionEntry {
   top: number;
   /** Marked words by colour (design 019). */
   markers?: (string | null)[];
+  /** The encoding the user chose for this file (design 032 E7). */
+  encoding?: string;
+  /** Opened as text although it does not look like text (design 032 E7). */
+  asText?: boolean;
 }
 
 export interface SessionFile {

@@ -38,7 +38,7 @@ Las líneas y columnas empiezan en 1; sin `id`, la herramienta actúa sobre el d
 
 | Herramienta | |
 |---|---|
-| `list_documents`, `open_document(path)`, `new_document`, `activate_document(id)`, `save_document(id, path?)` | documentos y pestañas |
+| `list_documents`, `open_document(path, encoding?, as_text?)`, `new_document`, `activate_document(id)`, `save_document(id, path?)` | documentos y pestañas – lo que no parece texto se rechaza (`binary_file`), salvo con `as_text` o una `encoding` |
 | `get_state(id)` | revisión, líneas, codificación, fin de línea, sin guardar, selecciones |
 | `read_range(id, from_line, to_line?, max_chars?)`, `find(id, pattern, regex?, case?, word?, max_hits?)` | lectura acotada |
 | `goto(id, line, column?)`, `select(id, from, to)` | cursor y selección |

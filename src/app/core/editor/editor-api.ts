@@ -10,6 +10,7 @@ import {
   LoadEvent,
   MatchCount,
   Query,
+  OpenHow,
   SaveRequest,
 } from './editor.models';
 
@@ -24,7 +25,8 @@ export interface Loading {
  * `invoke()`; tests use `FakeEditorApi`.
  */
 export abstract class EditorApi {
-  abstract open(path: string, onProgress?: (e: LoadEvent) => void): Loading;
+  /** Fails with `binary_file` when the file does not look like text and `how` says nothing. */
+  abstract open(path: string, onProgress?: (e: LoadEvent) => void, how?: OpenHow): Loading;
   abstract cancelLoad(loadId: number): Promise<void>;
   /** `lineEnding` null = the system's. */
   abstract newDocument(lineEnding?: LineEnding | null): Promise<DocInfo>;
@@ -33,9 +35,16 @@ export abstract class EditorApi {
   abstract command(id: number, cmd: Command): Promise<Frame>;
   abstract save(id: number, req?: SaveRequest): Promise<DocInfo>;
   abstract startupPaths(): Promise<string[]>;
-  /** Loads the file again; `encoding` = "reopen with encoding". */
-  /** `onlyIfClean`: refuse (`document_edited`) when the document was edited meanwhile. */
-  abstract reload(id: number, encoding?: string, onlyIfClean?: boolean): Promise<DocInfo>;
+  /**
+   * Loads the file again; `encoding` = "reopen with encoding", `asText` as in {@link open}.
+   * `onlyIfClean`: refuse (`document_edited`) when the document was edited meanwhile.
+   */
+  abstract reload(
+    id: number,
+    encoding?: string,
+    onlyIfClean?: boolean,
+    asText?: boolean,
+  ): Promise<DocInfo>;
   abstract diskState(id: number): Promise<DiskState>;
   /** Counts on a snapshot; a newer count cancels an older one (`cancelled`). */
   abstract countMatches(id: number, query: Query): Promise<MatchCount>;
@@ -51,11 +60,18 @@ let loadSeq = 0;
 
 @Injectable()
 export class TauriEditorApi extends EditorApi {
-  open(path: string, onProgress?: (e: LoadEvent) => void): Loading {
+  open(path: string, onProgress?: (e: LoadEvent) => void, how: OpenHow = {}): Loading {
     const loadId = ++loadSeq;
     const onEvent = new Channel<LoadEvent>();
     onEvent.onmessage = (e) => onProgress?.(e);
-    return { loadId, done: call<DocInfo>('open_document', { path, loadId, onEvent }) };
+    const args = {
+      path,
+      loadId,
+      encoding: how.encoding ?? null,
+      asText: how.asText ?? false,
+      onEvent,
+    };
+    return { loadId, done: call<DocInfo>('open_document', args) };
   }
 
   cancelLoad(loadId: number): Promise<void> {
@@ -86,8 +102,13 @@ export class TauriEditorApi extends EditorApi {
     return call<string[]>('startup_paths');
   }
 
-  reload(id: number, encoding?: string, onlyIfClean = false): Promise<DocInfo> {
-    return call<DocInfo>('reload_document', { id, encoding: encoding ?? null, onlyIfClean });
+  reload(id: number, encoding?: string, onlyIfClean = false, asText = false): Promise<DocInfo> {
+    return call<DocInfo>('reload_document', {
+      id,
+      encoding: encoding ?? null,
+      onlyIfClean,
+      asText,
+    });
   }
 
   diskState(id: number): Promise<DiskState> {

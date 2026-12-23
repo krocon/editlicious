@@ -163,5 +163,10 @@ pub struct SaveRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum LoadEvent {
-    Progress { loaded: u64, total: u64 },
+    Progress {
+        loaded: u64,
+        total: u64,
+    },
+    /// The file holds NUL bytes and was opened as text all the same (design 032 E2).
+    NulBytes,
 }

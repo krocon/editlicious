@@ -9,6 +9,7 @@ import {
   LineEnding,
   LoadEvent,
   MatchCount,
+  OpenHow,
   Query,
   SaveRequest,
 } from '../app/core/editor/editor.models';
@@ -107,11 +108,24 @@ export class FakeEditorApi extends EditorApi {
   saved: { id: number; req: SaveRequest }[] = [];
   private nextId = 1;
 
-  open(path: string, onProgress?: (e: LoadEvent) => void): Loading {
+  /** Paths that do not look like text: refused unless `how` says to open them. */
+  binary = new Set<string>();
+  /** Paths with NUL bytes in their text. */
+  withNul = new Set<string>();
+  /** How each path was opened (every try, also refused ones). */
+  openedHow: { path: string; how: OpenHow }[] = [];
+
+  open(path: string, onProgress?: (e: LoadEvent) => void, how: OpenHow = {}): Loading {
+    this.openedHow.push({ path, how });
+    if (this.binary.has(path) && !how.encoding && !how.asText) {
+      const e = { code: 'binary_file', message: 'does not look like text', path };
+      return { loadId: 0, done: Promise.reject(e) };
+    }
     this.opened.push(path);
     onProgress?.({ kind: 'progress', loaded: 1, total: 1 });
+    if (this.withNul.has(path)) onProgress?.({ kind: 'nulBytes' });
     const id = this.nextId++;
-    const info = docInfo({ id, path, name: path });
+    const info = docInfo({ id, path, name: path, encoding: how.encoding ?? 'UTF-8' });
     this.infos.set(id, info);
     return { loadId: id, done: Promise.resolve(info) };
   }
@@ -169,12 +183,15 @@ export class FakeEditorApi extends EditorApi {
   reloads: number[] = [];
 
   reloadEncodings: (string | undefined)[] = [];
+  reloadAsText: boolean[] = [];
 
   /** Next answer of `reload` (an error to throw, or nothing). */
   reloadError: unknown = null;
 
-  reload(id: number, encoding?: string): Promise<DocInfo> {
+  reload(id: number, encoding?: string, onlyIfClean = false, asText = false): Promise<DocInfo> {
+    void onlyIfClean;
     this.reloads.push(id);
+    this.reloadAsText.push(asText);
     if (this.reloadError) {
       const e = this.reloadError;
       this.reloadError = null;

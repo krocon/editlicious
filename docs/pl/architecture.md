@@ -35,12 +35,12 @@
 | Polecenie | Przeznaczenie | Prompt |
 |---|---|---|
 | `get_app_info` | Nazwa, wersja, OS, architektura | 001 |
-| `open_document(path, loadId, onEvent)` / `cancel_load(loadId)` | Wczytanie pliku do nowej sesji edytora (strumieniowo, postęp, anulowanie) | 002/003 |
+| `open_document(path, loadId, encoding?, asText?, onEvent)` / `cancel_load(loadId)` | Wczytanie pliku do nowej sesji edytora (strumieniowo, postęp, anulowanie). UTF-16 bez BOM jest rozpoznawane, pojedyncze bajty NUL pozostają tekstem (zdarzenie `nulBytes`); to, co nie wygląda na tekst, kończy się błędem `binary_file`, chyba że `encoding` (bez zgadywania) lub `asText` każe otworzyć | 002/003/032 |
 | `new_document(lineEnding?)` / `close_document(id)` / `document_info(id)` | Zarządzanie sesjami | 002/003 |
 | `editor_command(id, cmd) -> Frame` | **Każda** akcja edytora (ruch, pisanie, mysz, przewijanie, cofanie, schowek); odpowiedź = klatka do narysowania | 003 |
 | `save_document(id, req)` | Atomowy zapis, Zapisz jako, z kodowaniem | 002 |
 | `startup_paths` | Pliki przekazane z wiersza poleceń | 003 |
-| `reload_document(id, encoding?)` / `disk_state(id)` | Wykrywanie zewnętrznych zmian i ponowne wczytanie | 004 |
+| `reload_document(id, encoding?, onlyIfClean?, asText?)` / `disk_state(id)` | Wykrywanie zewnętrznych zmian i ponowne wczytanie – tak, jak plik został otwarty | 004/032 |
 | `pick_open_files(near)` / `pick_save_path(name, near)` | Natywne okna dialogowe plików (tylko API Rust) | 004 |
 | `open_path_start(near)` / `resolve_open_path(input, near)` / `complete_open_path(input, near)` | „Otwórz ścieżkę…”: katalog startowy, sprawdzanie wpisanej ścieżki (`~`, cudzysłowy, `file://`, względna), wpisy katalogu do uzupełniania (`path_input.rs`) | 024 |
 | `read_clipboard_text()` / `write_clipboard_text(text)` | Schowek dla małych pól tekstowych (wyszukiwanie, „Otwórz ścieżkę…”), ponieważ natywne menu macOS przechwytuje ⌘C/⌘X/⌘V przed WebView; maks. 1 MiB | 024 |

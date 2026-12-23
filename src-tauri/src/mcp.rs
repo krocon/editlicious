@@ -303,7 +303,25 @@ impl Tools {
                         }
                     }
                 }
-                let loaded = load::load_file(&path, &AtomicBool::new(false), &mut |_, _| {})?;
+                // what the open dialog asks the user, the AI says itself (design 032 E6)
+                let opts = load::LoadOptions {
+                    encoding: opt_str(args, "encoding")?
+                        .map(crate::document::encoding_for_label)
+                        .transpose()?,
+                    as_text: opt_bool(args, "as_text"),
+                };
+                let loaded =
+                    load::load_file_with(&path, &opts, &AtomicBool::new(false), &mut |_, _| {})
+                        .map_err(|e| match e.code {
+                            FsErrorCode::BinaryFile => FsError::new(
+                                e.code,
+                                "the file does not look like text; to open it anyway pass \
+                                 as_text: true, or encoding: \"<name>\" (e.g. windows-1252) \
+                                 to read it in that encoding",
+                                Some(&path),
+                            ),
+                            _ => e,
+                        })?;
                 let doc = Document::from_loaded(loaded, &path);
                 let id = self.sessions.reserve_id();
                 self.sessions.insert(id, Session::new(doc, id));
@@ -889,6 +907,42 @@ mod tests {
                 .code,
             FsErrorCode::InvalidSearch
         );
+    }
+
+    #[test]
+    fn opening_what_does_not_look_like_text() {
+        // design 032 E6: the error names the way out, and both ways work
+        let (t, _ui) = tools("x");
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("data.bin");
+        std::fs::write(&f, b"\x01\x02\x03\x00\x00\x04binary\x05\x06").unwrap();
+        let path = f.to_string_lossy();
+        let e = t.call("open_document", &json!({"path": path})).unwrap_err();
+        assert_eq!(e.code, FsErrorCode::BinaryFile);
+        assert!(e.message.contains("as_text") && e.message.contains("encoding"));
+        let e = t
+            .call(
+                "open_document",
+                &json!({"path": path, "encoding": "klingon"}),
+            )
+            .unwrap_err();
+        assert_eq!(e.code, FsErrorCode::UnsupportedEncoding);
+        let info = t
+            .call(
+                "open_document",
+                &json!({"path": path, "encoding": "windows-1252"}),
+            )
+            .unwrap();
+        assert_eq!(info["encoding"], "windows-1252");
+        let g = dir.path().join("other.bin");
+        std::fs::copy(&f, &g).unwrap();
+        let info = t
+            .call(
+                "open_document",
+                &json!({"path": g.to_string_lossy(), "as_text": true}),
+            )
+            .unwrap();
+        assert_eq!(info["charCount"], 14);
     }
 
     #[test]

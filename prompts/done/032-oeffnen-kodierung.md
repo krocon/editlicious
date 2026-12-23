@@ -2,7 +2,7 @@
 
 > **Slug:** `oeffnen-kodierung` · **Herkunft:** Durchsicht vom 23.12.2026, Punkte 3 und 4 · **Braucht:** 002, 004,
 > 010 · **Umfang:** S–M
-> Lies zuerst [000-arbeitsweise.md](000-arbeitsweise.md).
+> Lies zuerst [000-arbeitsweise.md](../000-arbeitsweise.md).
 
 ## Ziel
 

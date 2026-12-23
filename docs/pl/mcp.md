@@ -38,7 +38,7 @@ Wiersze i kolumny liczone są od 1; bez parametru `id` narzędzie działa na akt
 
 | Narzędzie | |
 |---|---|
-| `list_documents`, `open_document(path)`, `new_document`, `activate_document(id)`, `save_document(id, path?)` | dokumenty i karty |
+| `list_documents`, `open_document(path, encoding?, as_text?)`, `new_document`, `activate_document(id)`, `save_document(id, path?)` | dokumenty i karty – to, co nie wygląda na tekst, jest odrzucane (`binary_file`), chyba że podano `as_text` lub `encoding` |
 | `get_state(id)` | wersja (rewizja), wiersze, kodowanie, znak końca linii, stan niezapisania, zaznaczenia |
 | `read_range(id, from_line, to_line?, max_chars?)`, `find(id, pattern, regex?, case?, word?, max_hits?)` | ograniczony odczyt |
 | `goto(id, line, column?)`, `select(id, from, to)` | kursor i zaznaczenie |

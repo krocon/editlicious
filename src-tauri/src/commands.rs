@@ -172,17 +172,34 @@ fn info_of(sessions: &Registry<Session>, id: u64) -> Result<DocInfo, FsError> {
     Ok(s.doc.info(id))
 }
 
+/// What the user decided about a file (design 032 E5): an unknown encoding is refused.
+fn load_options(
+    encoding: Option<&str>,
+    as_text: Option<bool>,
+) -> Result<load::LoadOptions, FsError> {
+    Ok(load::LoadOptions {
+        encoding: encoding
+            .map(crate::document::encoding_for_label)
+            .transpose()?,
+        as_text: as_text.unwrap_or(false),
+    })
+}
+
 /// Opens a text file (design 002 E4) in a new editor session; progress goes to `on_event`,
-/// `cancel_load(load_id)` stops it.
+/// `cancel_load(load_id)` stops it. `encoding` reads it in that encoding without guessing,
+/// `as_text` although it does not look like text (design 032 E5).
 #[tauri::command]
 pub async fn open_document(
     app: AppHandle,
     state: State<'_, AppState>,
     path: String,
     load_id: u64,
+    encoding: Option<String>,
+    as_text: Option<bool>,
     on_event: Channel<LoadEvent>,
 ) -> Result<DocInfo, FsError> {
     let path = file_path(&path)?;
+    let opts = load_options(encoding.as_deref(), as_text)?;
     let sessions = state.sessions.clone();
     // the user's own word lists may have changed (design 023 E13)
     let words = config_dir(&app).ok();
@@ -191,11 +208,15 @@ pub async fn open_document(
             crate::user_words::load(&dir);
         }
         let cancel = sessions.start_load(load_id);
-        let result = load::load_file(&path, &cancel, &mut |loaded, total| {
+        let result = load::load_file_with(&path, &opts, &cancel, &mut |loaded, total| {
             let _ = on_event.send(LoadEvent::Progress { loaded, total });
         });
         sessions.finish_load(load_id);
-        let doc = Document::from_loaded(result?, &path);
+        let loaded = result?;
+        if loaded.nul_bytes {
+            let _ = on_event.send(LoadEvent::NulBytes);
+        }
+        let doc = Document::from_loaded(loaded, &path);
         let id = sessions.reserve_id();
         sessions.insert(id, Session::new(doc, id));
         info_of(&sessions, id)
@@ -579,19 +600,18 @@ pub async fn startup_paths(state: State<'_, AppState>) -> Result<Vec<String>, Fs
 }
 
 /// Reloads a document from disk (changed outside, design 004 E6); caret and scroll stay.
+/// `encoding` and `as_text` as in [`open_document`].
 #[tauri::command]
 pub async fn reload_document(
     state: State<'_, AppState>,
     id: u64,
     encoding: Option<String>,
     only_if_clean: Option<bool>,
+    as_text: Option<bool>,
 ) -> Result<DocInfo, FsError> {
     let only_if_clean = only_if_clean.unwrap_or(false);
     let handle = state.sessions.get(id)?;
-    let encoding = encoding
-        .as_deref()
-        .map(crate::document::encoding_for_label)
-        .transpose()?;
+    let opts = load_options(encoding.as_deref(), as_text)?;
     blocking(move || {
         let path = lock_doc(&handle)
             .doc
@@ -599,11 +619,9 @@ pub async fn reload_document(
             .clone()
             .ok_or_else(|| FsError::new(FsErrorCode::InvalidPath, "no path", None))?;
         let never = AtomicBool::new(false);
-        let loaded = match encoding {
-            // "reopen with encoding" (design 010 E2)
-            Some(enc) => load::load_file_as(&path, enc, &never, &mut |_, _| {})?,
-            None => load::load_file(&path, &never, &mut |_, _| {})?,
-        };
+        // with an encoding: "reopen with encoding" (design 010 E2); a file opened as text
+        // although it does not look like it is read that way again (design 032 E5)
+        let loaded = load::load_file_with(&path, &opts, &never, &mut |_, _| {})?;
         let mut s = lock_doc(&handle);
         // typed into while the file was read: the user decides (design 013 review #3)
         if only_if_clean && s.doc.dirty() {

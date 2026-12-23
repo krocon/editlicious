@@ -35,12 +35,12 @@
 | Команда | Назначение | Промпт |
 |---|---|---|
 | `get_app_info` | Имя, версия, ОС, архитектура | 001 |
-| `open_document(path, loadId, onEvent)` / `cancel_load(loadId)` | Загрузить файл в новую сессию редактора (потоково, прогресс, отмена) | 002/003 |
+| `open_document(path, loadId, encoding?, asText?, onEvent)` / `cancel_load(loadId)` | Загрузить файл в новую сессию редактора (потоково, прогресс, отмена). UTF-16 без BOM распознаётся, отдельные байты NUL остаются текстом (событие `nulBytes`); то, что не похоже на текст, завершается ошибкой `binary_file`, если `encoding` (без угадывания) или `asText` не велят открыть | 002/003/032 |
 | `new_document(lineEnding?)` / `close_document(id)` / `document_info(id)` | Управление сессиями | 002/003 |
 | `editor_command(id, cmd) -> Frame` | **Любое** действие редактора (перемещение, ввод, мышь, прокрутка, отмена, буфер обмена); ответ = кадр для отрисовки | 003 |
 | `save_document(id, req)` | Атомарное сохранение, «Сохранить как», с кодировкой | 002 |
 | `startup_paths` | Файлы из командной строки | 003 |
-| `reload_document(id, encoding?)` / `disk_state(id)` | Обнаружение внешних изменений и перезагрузка | 004 |
+| `reload_document(id, encoding?, onlyIfClean?, asText?)` / `disk_state(id)` | Обнаружение внешних изменений и перезагрузка – так, как файл был открыт | 004/032 |
 | `pick_open_files(near)` / `pick_save_path(name, near)` | Нативные файловые диалоги (только Rust API) | 004 |
 | `open_path_start(near)` / `resolve_open_path(input, near)` / `complete_open_path(input, near)` | «Открыть путь…»: стартовый каталог, проверка введённого пути (`~`, кавычки, `file://`, относительный), элементы каталога для дополнения (`path_input.rs`) | 024 |
 | `read_clipboard_text()` / `write_clipboard_text(text)` | Буфер обмена для малых полей ввода (поиск, «Открыть путь…»), так как нативное меню macOS перехватывает ⌘C/⌘X/⌘V до WebView; максимум 1 МиБ | 024 |

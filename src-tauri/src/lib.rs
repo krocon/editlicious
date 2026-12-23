@@ -33,12 +33,20 @@ pub mod session_file;
 pub mod settings;
 pub mod user_words;
 
+/// The end-to-end checks (`scripts/app-e2e.mjs`) start a debug build next to an editlicious
+/// that may be running: with `EDITLICIOUS_E2E` set it does not hand over to that one. Release
+/// builds ignore the variable.
+fn own_instance() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("EDITLICIOUS_E2E").is_some()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    if !own_instance() {
         // a second start (Windows/Linux "open with") hands its files to the running app
         // (design 012 E3) – must be the first plugin
-        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             let paths = commands::paths_from_args(
                 argv.into_iter().skip(1),
                 Some(std::path::Path::new(&cwd)),
@@ -48,7 +56,9 @@ pub fn run() {
                 let _ = w.unminimize();
                 let _ = w.set_focus();
             }
-        }))
+        }));
+    }
+    builder
         // only the Rust API is used (open/save dialogs) – the WebView gets no `dialog:` permission
         .plugin(tauri_plugin_dialog::init())
         .manage(commands::AppState::default())

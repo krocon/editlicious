@@ -35,12 +35,12 @@
 | Command | Zweck | Prompt |
 |---|---|---|
 | `get_app_info` | Name, Version, OS, Architektur | 001 |
-| `open_document(path, loadId, onEvent)` / `cancel_load(loadId)` | Datei laden in eine neue Editor-Sitzung (gestreamt, Fortschritt, Abbruch) | 002/003 |
+| `open_document(path, loadId, encoding?, asText?, onEvent)` / `cancel_load(loadId)` | Datei laden in eine neue Editor-Sitzung (gestreamt, Fortschritt, Abbruch). UTF-16 ohne BOM wird erkannt, einzelne NUL-Bytes bleiben Text (Ereignis `nulBytes`); was nicht nach Text aussieht, scheitert mit `binary_file`, außer `encoding` (ohne Raten) oder `asText` sagt, dass geöffnet werden soll | 002/003/032 |
 | `new_document(lineEnding?)` / `close_document(id)` / `document_info(id)` | Sitzungen verwalten | 002/003 |
 | `editor_command(id, cmd) -> Frame` | **jede** Editor-Aktion (Bewegen, Tippen, Maus, Scrollen, Undo, Zwischenablage); Antwort = zu zeichnender Frame | 003 |
 | `save_document(id, req)` | atomar speichern, Speichern unter, mit Encoding | 002 |
 | `startup_paths` | Dateien der Kommandozeile | 003 |
-| `reload_document(id, encoding?)` / `disk_state(id)` | Änderungen von außen erkennen und neu laden | 004 |
+| `reload_document(id, encoding?, onlyIfClean?, asText?)` / `disk_state(id)` | Änderungen von außen erkennen und neu laden – so, wie die Datei geöffnet wurde | 004/032 |
 | `pick_open_files(near)` / `pick_save_path(name, near)` | native Dateidialoge (nur Rust-API) | 004 |
 | `open_path_start(near)` / `resolve_open_path(input, near)` / `complete_open_path(input, near)` | „Pfad öffnen …“: Startordner, getippten Pfad prüfen (`~`, Anführungszeichen, `file://`, relativ), Ordnereinträge zur Ergänzung (`path_input.rs`) | 024 |
 | `read_clipboard_text()` / `write_clipboard_text(text)` | Zwischenablage für die kleinen Textfelder (Suche, „Pfad öffnen …“), weil das native macOS-Menü ⌘C/⌘X/⌘V vor der WebView abfängt; höchstens 1 MiB | 024 |

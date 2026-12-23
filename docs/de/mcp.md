@@ -37,7 +37,7 @@ Zeilen und Spalten beginnen bei 1; ohne `id` arbeitet ein Werkzeug auf dem aktiv
 
 | Werkzeug | |
 |---|---|
-| `list_documents`, `open_document(path)`, `new_document`, `activate_document(id)`, `save_document(id, path?)` | Dokumente und Tabs |
+| `list_documents`, `open_document(path, encoding?, as_text?)`, `new_document`, `activate_document(id)`, `save_document(id, path?)` | Dokumente und Tabs – was nicht nach Text aussieht, wird abgelehnt (`binary_file`), außer mit `as_text` oder einer `encoding` |
 | `get_state(id)` | Revision, Zeilen, Zeichenkodierung, Zeilenende, ungespeichert, Auswahlen |
 | `read_range(id, from_line, to_line?, max_chars?)`, `find(id, pattern, regex?, case?, word?, max_hits?)` | Lesen, begrenzt |
 | `goto(id, line, column?)`, `select(id, from, to)` | Cursor und Auswahl |

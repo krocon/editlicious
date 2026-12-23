@@ -54,8 +54,15 @@ pub fn list() -> Vec<Value> {
         ),
         tool(
             "open_document",
-            "Opens a text file (absolute path) in a new tab, or activates it if it is open.",
-            json!({"path": {"type": "string"}}),
+            "Opens a text file (absolute path) in a new tab, or activates it if it is open. \
+             A file that does not look like text is refused (binary_file): pass `as_text` to \
+             open it anyway, or `encoding` (e.g. windows-1252, UTF-16LE) to read it in that \
+             encoding without guessing.",
+            json!({
+                "path": {"type": "string"},
+                "encoding": {"type": "string"},
+                "as_text": {"type": "boolean"}
+            }),
             &["path"],
         ),
         tool(

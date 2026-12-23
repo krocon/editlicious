@@ -38,7 +38,7 @@ editlicious может управляться ИИ-ассистентом, на�
 
 | Инструмент | |
 |---|---|
-| `list_documents`, `open_document(path)`, `new_document`, `activate_document(id)`, `save_document(id, path?)` | документы и вкладки |
+| `list_documents`, `open_document(path, encoding?, as_text?)`, `new_document`, `activate_document(id)`, `save_document(id, path?)` | документы и вкладки – то, что не похоже на текст, отклоняется (`binary_file`), если не указаны `as_text` или `encoding` |
 | `get_state(id)` | ревизия, строки, кодировка, перевод строки, несохранённые изменения, выделения |
 | `read_range(id, from_line, to_line?, max_chars?)`, `find(id, pattern, regex?, case?, word?, max_hits?)` | ограниченное чтение |
 | `goto(id, line, column?)`, `select(id, from, to)` | курсор и выделение |

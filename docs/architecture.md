@@ -35,12 +35,12 @@
 | Command | Purpose | Prompt |
 |---|---|---|
 | `get_app_info` | Name, version, OS, architecture | 001 |
-| `open_document(path, loadId, onEvent)` / `cancel_load(loadId)` | Load a file into a new editor session (streamed, progress, cancellable) | 002/003 |
+| `open_document(path, loadId, encoding?, asText?, onEvent)` / `cancel_load(loadId)` | Load a file into a new editor session (streamed, progress, cancellable). UTF-16 without a BOM is recognised, a few NUL bytes stay text (event `nulBytes`); what does not look like text fails with `binary_file` unless `encoding` (no guessing) or `asText` says to open it | 002/003/032 |
 | `new_document(lineEnding?)` / `close_document(id)` / `document_info(id)` | Manage sessions | 002/003 |
 | `editor_command(id, cmd) -> Frame` | **Every** editor action (movement, typing, mouse, scrolling, undo, clipboard); response = frame to render | 003 |
 | `save_document(id, req)` | Atomic save, save as, with encoding | 002 |
 | `startup_paths` | Files passed on the command line | 003 |
-| `reload_document(id, encoding?)` / `disk_state(id)` | Detect external changes and reload | 004 |
+| `reload_document(id, encoding?, onlyIfClean?, asText?)` / `disk_state(id)` | Detect external changes and reload – the way the file was opened | 004/032 |
 | `pick_open_files(near)` / `pick_save_path(name, near)` | Native file dialogs (Rust API only) | 004 |
 | `open_path_start(near)` / `resolve_open_path(input, near)` / `complete_open_path(input, near)` | “Open Path…”: start folder, validate typed path (`~`, quotes, `file://`, relative), directory entries for completion (`path_input.rs`) | 024 |
 | `read_clipboard_text()` / `write_clipboard_text(text)` | Clipboard for small inputs (find bar, “Open Path…”), because the native macOS menu intercepts ⌘C/⌘X/⌘V before the WebView; at most 1 MiB | 024 |

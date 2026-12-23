@@ -41,6 +41,15 @@ const EN = {
   lossy: (name: string, enc: string) =>
     `Some bytes of “${name}” are not valid ${enc} and are shown as “�”. Saving writes “�” in their place – the original bytes are lost. Try “Encoding…” to read the file in another encoding first.`,
   saveAnyway: 'Save anyway',
+  notTextTitle: 'Not a text file?',
+  notText: (name: string) =>
+    `“${name}” does not look like text. Open it anyway? As text every byte is shown as a character; with “Open with encoding…” you choose how the bytes are read.`,
+  openAsText: 'Open as text',
+  openWithEncoding: 'Open with encoding…',
+  pickEncoding: (name: string) => `Encoding of “${name}”`,
+  pickEncodingPlaceholder: 'Type to filter encodings',
+  nulBytes: (name: string) =>
+    `“${name}” contains NUL bytes – they are shown as ␀ and stay in the file.`,
   openPathTitle: 'Open path',
   openPathPlaceholder: 'e.g. ~/Documents/notes.txt',
   openPathHint: 'Tab completes · ↑/↓ choose · Enter opens',
@@ -90,6 +99,15 @@ export const DOC_TEXTS = translatable('documents', EN, {
     lossy: (name: string, enc: string) =>
       `Einige Bytes von „${name}“ sind kein gültiges ${enc} und werden als „�“ gezeigt. Beim Speichern steht dort „�“ – die ursprünglichen Bytes gehen verloren. Mit „Zeichenkodierung …“ lässt sich die Datei vorher in einer anderen Kodierung lesen.`,
     saveAnyway: 'Trotzdem speichern',
+    notTextTitle: 'Keine Textdatei?',
+    notText: (name: string) =>
+      `„${name}“ sieht nicht nach Text aus. Trotzdem öffnen? Als Text wird jedes Byte als Zeichen gezeigt; mit „Mit Kodierung öffnen …“ wählst du, wie die Bytes gelesen werden.`,
+    openAsText: 'Als Text öffnen',
+    openWithEncoding: 'Mit Kodierung öffnen …',
+    pickEncoding: (name: string) => `Zeichenkodierung von „${name}“`,
+    pickEncodingPlaceholder: 'Tippen, um Kodierungen zu filtern',
+    nulBytes: (name: string) =>
+      `„${name}“ enthält NUL-Bytes – sie werden als ␀ gezeigt und bleiben in der Datei.`,
     openPathTitle: 'Pfad öffnen',
     openPathPlaceholder: 'z. B. ~/Dokumente/notizen.txt',
     openPathHint: 'Tab ergänzt · ↑/↓ wählen · Enter öffnet',
@@ -138,6 +156,15 @@ export const DOC_TEXTS = translatable('documents', EN, {
     lossy: (name: string, enc: string) =>
       `Certains octets de « ${name} » ne sont pas valides en ${enc} et s’affichent sous forme de « \uFFFD ». L’enregistrement écrira « \uFFFD » à leur place – les octets d’origine seront perdus. Essayez d’abord « Encodage… » pour lire le fichier dans un autre encodage.`,
     saveAnyway: 'Enregistrer quand même',
+    notTextTitle: 'Pas un fichier texte ?',
+    notText: (name: string) =>
+      `« ${name} » ne ressemble pas à du texte. L’ouvrir quand même ? En texte, chaque octet est affiché comme un caractère ; « Ouvrir avec un encodage… » permet de choisir comment lire les octets.`,
+    openAsText: 'Ouvrir comme texte',
+    openWithEncoding: 'Ouvrir avec un encodage…',
+    pickEncoding: (name: string) => `Encodage de « ${name} »`,
+    pickEncodingPlaceholder: 'Tapez pour filtrer les encodages',
+    nulBytes: (name: string) =>
+      `« ${name} » contient des octets NUL – ils sont affichés comme ␀ et restent dans le fichier.`,
     openPathTitle: 'Ouvrir un chemin',
     openPathPlaceholder: 'p. ex. ~/Documents/notes.txt',
     openPathHint: 'Tab complète · ↑/↓ choisit · Entrée ouvre',
@@ -185,6 +212,15 @@ export const DOC_TEXTS = translatable('documents', EN, {
     lossy: (name: string, enc: string) =>
       `Algunos bytes de «${name}» no son válidos en ${enc} y se muestran como «\uFFFD». Al guardar se escribirá «\uFFFD» en su lugar y se perderán los bytes originales. Prueba primero «Codificación…» para leer el archivo con otra codificación.`,
     saveAnyway: 'Guardar de todos modos',
+    notTextTitle: '¿No es un archivo de texto?',
+    notText: (name: string) =>
+      `«${name}» no parece texto. ¿Abrirlo de todos modos? Como texto, cada byte se muestra como un carácter; con «Abrir con codificación…» eliges cómo se leen los bytes.`,
+    openAsText: 'Abrir como texto',
+    openWithEncoding: 'Abrir con codificación…',
+    pickEncoding: (name: string) => `Codificación de «${name}»`,
+    pickEncodingPlaceholder: 'Escribe para filtrar codificaciones',
+    nulBytes: (name: string) =>
+      `«${name}» contiene bytes NUL: se muestran como ␀ y permanecen en el archivo.`,
     openPathTitle: 'Abrir ruta',
     openPathPlaceholder: 'p. ej., ~/Documentos/notas.txt',
     openPathHint: 'Tab completa · ↑/↓ elige · Intro abre',
@@ -232,6 +268,15 @@ export const DOC_TEXTS = translatable('documents', EN, {
     lossy: (name: string, enc: string) =>
       `Niektóre bajty pliku „${name}” nie są poprawnym kodowaniem ${enc} i są wyświetlane jako „\uFFFD”. Zapisanie wpisze w ich miejsce „\uFFFD” – oryginalne bajty zostaną utracone. Spróbuj najpierw „Kodowanie…”, aby odczytać plik w innym kodowaniu.`,
     saveAnyway: 'Zapisz mimo to',
+    notTextTitle: 'To nie plik tekstowy?',
+    notText: (name: string) =>
+      `„${name}” nie wygląda na tekst. Otworzyć mimo to? Jako tekst każdy bajt jest pokazywany jako znak; „Otwórz z kodowaniem…” pozwala wybrać, jak odczytać bajty.`,
+    openAsText: 'Otwórz jako tekst',
+    openWithEncoding: 'Otwórz z kodowaniem…',
+    pickEncoding: (name: string) => `Kodowanie pliku „${name}”`,
+    pickEncodingPlaceholder: 'Wpisz, aby filtrować kodowania',
+    nulBytes: (name: string) =>
+      `„${name}” zawiera bajty NUL – są pokazywane jako ␀ i pozostają w pliku.`,
     openPathTitle: 'Otwórz ścieżkę',
     openPathPlaceholder: 'np. ~/Dokumenty/notatki.txt',
     openPathHint: 'Tab uzupełnia · ↑/↓ wybiera · Enter otwiera',
@@ -279,6 +324,15 @@ export const DOC_TEXTS = translatable('documents', EN, {
     lossy: (name: string, enc: string) =>
       `Некоторые байты в «${name}» не являются допустимыми для ${enc} и показаны как «\uFFFD». При сохранении вместо них запишется «\uFFFD» — исходные байты будут потеряны. Сначала попробуйте «Кодировка…», чтобы открыть файл в другой кодировке.`,
     saveAnyway: 'Всё равно сохранить',
+    notTextTitle: 'Не текстовый файл?',
+    notText: (name: string) =>
+      `«${name}» не похож на текст. Всё равно открыть? Как текст каждый байт показывается символом; «Открыть в кодировке…» позволяет выбрать, как читать байты.`,
+    openAsText: 'Открыть как текст',
+    openWithEncoding: 'Открыть в кодировке…',
+    pickEncoding: (name: string) => `Кодировка файла «${name}»`,
+    pickEncodingPlaceholder: 'Введите для фильтрации кодировок',
+    nulBytes: (name: string) =>
+      `«${name}» содержит байты NUL – они показаны как ␀ и остаются в файле.`,
     openPathTitle: 'Открыть путь',
     openPathPlaceholder: 'напр. ~/Документы/заметки.txt',
     openPathHint: 'Tab дополняет · ↑/↓ выбор · Enter открывает',

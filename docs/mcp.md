@@ -37,7 +37,7 @@ Lines and columns start at 1; without `id` a tool works on the active document.
 
 | Tool | |
 |---|---|
-| `list_documents`, `open_document(path)`, `new_document`, `activate_document(id)`, `save_document(id, path?)` | documents and tabs |
+| `list_documents`, `open_document(path, encoding?, as_text?)`, `new_document`, `activate_document(id)`, `save_document(id, path?)` | documents and tabs – a file that does not look like text is refused (`binary_file`) unless `as_text` or an `encoding` is given |
 | `get_state(id)` | revision, lines, encoding, line ending, unsaved, selections |
 | `read_range(id, from_line, to_line?, max_chars?)`, `find(id, pattern, regex?, case?, word?, max_hits?)` | reading, bounded |
 | `goto(id, line, column?)`, `select(id, from, to)` | caret and selection |

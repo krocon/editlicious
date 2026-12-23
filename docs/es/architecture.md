@@ -35,12 +35,12 @@
 | Comando | Propósito | Prompt |
 |---|---|---|
 | `get_app_info` | Nombre, versión, SO, arquitectura | 001 |
-| `open_document(path, loadId, onEvent)` / `cancel_load(loadId)` | Cargar archivo en una nueva sesión del editor (flujo continuo, progreso, cancelación) | 002/003 |
+| `open_document(path, loadId, encoding?, asText?, onEvent)` / `cancel_load(loadId)` | Cargar archivo en una nueva sesión del editor (flujo continuo, progreso, cancelación). UTF-16 sin BOM se reconoce, unos pocos bytes NUL siguen siendo texto (evento `nulBytes`); lo que no parece texto falla con `binary_file`, salvo que `encoding` (sin adivinar) o `asText` indiquen abrirlo | 002/003/032 |
 | `new_document(lineEnding?)` / `close_document(id)` / `document_info(id)` | Gestionar sesiones | 002/003 |
 | `editor_command(id, cmd) -> Frame` | **Cada** acción del editor (mover, escribir, ratón, scroll, deshacer, portapapeles); respuesta = frame a dibujar | 003 |
 | `save_document(id, req)` | Guardar de forma atómica, Guardar como, con codificación | 002 |
 | `startup_paths` | Archivos recibidos por línea de comandos | 003 |
-| `reload_document(id, encoding?)` / `disk_state(id)` | Detectar cambios externos y recargar | 004 |
+| `reload_document(id, encoding?, onlyIfClean?, asText?)` / `disk_state(id)` | Detectar cambios externos y recargar – tal como se abrió el archivo | 004/032 |
 | `pick_open_files(near)` / `pick_save_path(name, near)` | Diálogos nativos de archivo (solo API Rust) | 004 |
 | `open_path_start(near)` / `resolve_open_path(input, near)` / `complete_open_path(input, near)` | «Abrir ruta…»: carpeta inicial, comprobar ruta escrita (`~`, comillas, `file://`, relativa), entradas del directorio para completar (`path_input.rs`) | 024 |
 | `read_clipboard_text()` / `write_clipboard_text(text)` | Portapapeles para campos pequeños (búsqueda, «Abrir ruta…»), porque el menú nativo de macOS intercepta ⌘C/⌘X/⌘V antes de la WebView; máximo 1 MiB | 024 |
