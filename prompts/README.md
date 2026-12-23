@@ -70,7 +70,7 @@ Fehler, 035 schafft die Tests, auf die 036–040 bauen; 037 braucht 036, 038 bra
 | 038 | [038-wachsende-dateien.md](done/038-wachsende-dateien.md) | Wachsende Dateien: nur das angehängte Ende nachladen, „Dem Dateiende folgen“ (schreibgeschützt), Zeilen mit/ohne Treffer in ein neues Dokument – Kern des Log-Modus (Durchsicht Punkt 8) | 004, 006, 010, 025, 037 | M–L | ✅ 23.12.2026 |
 | 039 | [039-json-xml-formatieren.md](done/039-json-xml-formatieren.md) | JSON und XML formatieren und verdichten als Engine-Befehl über den Zeichenstrom – macht Zeilen mit Millionen Zeichen lesbar (Durchsicht Punkt 9) | 003, 005, 007, 035 | M | ✅ 23.12.2026 |
 | 040 | [040-screenreader.md](done/040-screenreader.md) | Text für Screenreader lesbar: Zeile des Cursors im Eingabefeld spiegeln, Ansagen, Rollen; App und Web Component (Durchsicht Punkt 10) | 003, 025, 035 | M | ✅ 23.12.2026 (VoiceOver/NVDA: Prüfliste `docs/screenreader-check.md` offen) |
-| 041 | [041-pipeline-haerten.md](041-pipeline-haerten.md) | Pipeline härten: fremde Actions auf Commits festlegen, kleinste Rechte, Dependabot, `cargo audit`/`pnpm audit` im Wochenlauf, `wasm-opt` für Demo und npm-Paket (Durchsicht Punkt 13) | 014, 034 | S | offen |
+| 041 | [041-pipeline-haerten.md](done/041-pipeline-haerten.md) | Pipeline härten: fremde Actions auf Commits festlegen, kleinste Rechte, Dependabot, `cargo audit`/`pnpm audit` im Wochenlauf, `wasm-opt` für Demo und npm-Paket (Durchsicht Punkt 13) | 014, 034 | S | ✅ 23.12.2026 |
 
 ## Folge-Ideen (noch ohne Prompt)
 

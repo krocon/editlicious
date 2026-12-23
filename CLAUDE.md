@@ -18,8 +18,9 @@
 - Wachsende Dateien (038): `refresh_document` statt `disk_state` beim Fensterfokus; „folgen“ hält die Engine
   (`SetFollow`, `Frame.follow`, schreibgeschützt), die Uhr läuft in Rust (`follow.rs`, Ereignis `file-refreshed`) –
   **keine Timer in der WebView für etwas, das auch bei verdecktem Fenster laufen muss** (macOS drosselt sie).
-- 032–041 stammen aus der Durchsicht vom 23.12.2026: belegte Fehler, Datensicherheit, große Dateien,
-  Barrierefreiheit, Tests, Pipeline – in dieser Reihenfolge abarbeiten (Stand je Prompt: `prompts/README.md`).
+- 032–041 stammen aus der Durchsicht vom 23.12.2026 (belegte Fehler, Datensicherheit, große Dateien,
+  Barrierefreiheit, Tests, Pipeline) und sind **alle erledigt** (23.12.2026). Offen für Marc: auf npm veröffentlichen
+  (034), mit VoiceOver/NVDA prüfen (`docs/screenreader-check.md`, 040), Dependabot-Pull-Requests zusammenführen (041).
 - Erledigte Prompts samt Design-Dokument liegen in `prompts/done/`; Kürzel wie „002 E4“ in Code und Doku verweisen auf
   Entscheidungen dort.
 - **Arbeitsweise (Marc, 26.10.2026):** Prompts selbständig nacheinander, nach jedem Prompt Commit + Push auf `main`.

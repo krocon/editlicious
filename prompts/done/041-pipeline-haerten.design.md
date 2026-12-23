@@ -73,4 +73,24 @@
 
 ## Ergebnis der Prüfläufe
 
-AUDIT_AND_RUNS
+- **Audit, erster Lauf** (CI von Hand gestartet, 23.12.2026): `pnpm audit --prod` ohne Fund. `cargo audit` fand
+  **fünf Schwachstellen** in `src-tauri/Cargo.lock` – `serde_json` 1.0.154 (RUSTSEC-2026-0650 Stapelüberlauf beim
+  Lesen von `Value`, -0649, -0659), `cookie` 0.18.2 (-0594), `url` 2.5.8 (-0592) – und die drei von `serde_json` in
+  `src-tauri/wasm/Cargo.lock`. Für alle gab es korrigierte Versionen: `serde_json` 1.0.157, `cookie` 0.18.4, `url`
+  2.5.9 (nur die Lockfiles; `THIRD-PARTY-NOTICES.txt` nachgezogen). **Zweiter Lauf: grün.** Übrig sind 15 bzw. 6
+  Warnungen „nicht mehr gepflegt“ (u. a. `bincode`, `chrono`, `proc-macro-error`, über Tauri und syntect
+  hereingezogen) – Warnungen färben den Job nicht rot; eine Ausnahmeliste (`src-tauri/.cargo/audit.toml`) war nicht
+  nötig und ist nicht angelegt.
+- **Release im Modus `dry-run`** (von Hand gestartet, nichts veröffentlicht, kein Tag): alle Jobs grün –
+  Vorprüfung, Pakete für macOS (9 min), Windows (8 min), Linux (5 min), npm-Probelauf mit `wasm-opt`,
+  `SHA256SUMS.txt`. Damit ist auch die neue Reihenfolge um die Signier-Geheimnisse durchgelaufen.
+- **„Site demo“** mit `wasm-opt` aus dem Skript: grün; das eingecheckte `site/demo/pkg/ed_wasm_bg.wasm` hat jetzt
+  2 572 404 Bytes (vorher 3 924 663).
+- **CI:** Frontend, Rust auf Windows und Linux, Zufallstests und Messlauf grün. Der Job der Web Component war im
+  ersten Lauf rot: „F8 springt zum Marker“ las den Hinweis nach festen 100 ms – auf dem Runner zu früh (lokal lief
+  die Prüfung durch, auch mit der optimierten Engine). Der Test wartet jetzt auf den Hinweis. **Zweiter Lauf: grün** (Chromium, Firefox, WebKit
+  auf Linux, mit der optimierten Engine).
+  Der macOS-Job der CI bekam an diesem Tag mehrfach keinen Runner zugeteilt („not acquired“) – eine Störung bei
+  GitHub, kein Fehler im Code; der macOS-Bau des Release lief.
+- **Dependabot** hat sofort nach dem Push Pull Requests geöffnet (Actions, cargo, npm). Die für `serde_json` sind
+  durch die Korrektur oben überholt; den Rest führt Marc zusammen oder schließt ihn.

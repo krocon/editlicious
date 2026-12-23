@@ -2,7 +2,7 @@
 
 > **Slug:** `pipeline-haerten` · **Herkunft:** Durchsicht vom 23.12.2026, Punkt 13 · **Braucht:** 014, 034
 > (Web Component in der CI) · **Umfang:** S
-> Lies zuerst [000-arbeitsweise.md](000-arbeitsweise.md).
+> Lies zuerst [000-arbeitsweise.md](../000-arbeitsweise.md).
 
 ## Ziel
 
