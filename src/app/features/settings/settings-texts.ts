@@ -24,6 +24,9 @@ const EN = {
   language: 'Language',
   languageAuto: 'System',
   restoreSession: 'Reopen the files of the last session',
+  crashRecovery: 'Keep unsaved changes for the case of a crash',
+  crashRecoveryHint:
+    'Every few seconds what you changed is written to a folder of the app (never next to your files) and offered at the next start if the app did not end cleanly. Saving, closing and quitting remove it.',
   newLineEnding: 'Line ending of new files',
   lineEndingAuto: 'Like the system',
   fontFamily: 'Font',
@@ -85,6 +88,9 @@ export const SETTINGS_TEXTS = translatable('settings', EN, {
     language: 'Sprache',
     languageAuto: 'System',
     restoreSession: 'Dateien der letzten Sitzung wieder öffnen',
+    crashRecovery: 'Ungespeicherte Änderungen für den Fall eines Absturzes sichern',
+    crashRecoveryHint:
+      'Alle paar Sekunden wird, was du geändert hast, in einen Ordner der App geschrieben (nie neben deine Dateien) und beim nächsten Start angeboten, wenn die App nicht sauber beendet wurde. Speichern, Schließen und Beenden entfernen es.',
     newLineEnding: 'Zeilenende neuer Dateien',
     lineEndingAuto: 'Wie das System',
     fontFamily: 'Schrift',
@@ -145,6 +151,9 @@ export const SETTINGS_TEXTS = translatable('settings', EN, {
     language: 'Langue',
     languageAuto: 'Système',
     restoreSession: 'Rouvrir les fichiers de la dernière session',
+    crashRecovery: 'Conserver les modifications non enregistrées en cas de plantage',
+    crashRecoveryHint:
+      'Toutes les quelques secondes, ce que vous avez modifié est écrit dans un dossier de l’application (jamais à côté de vos fichiers) et proposé au prochain démarrage si l’application ne s’est pas terminée proprement. Enregistrer, fermer et quitter le suppriment.',
     newLineEnding: 'Fin de ligne des nouveaux fichiers',
     lineEndingAuto: 'Comme le système',
     fontFamily: 'Police',
@@ -205,6 +214,9 @@ export const SETTINGS_TEXTS = translatable('settings', EN, {
     language: 'Idioma',
     languageAuto: 'Sistema',
     restoreSession: 'Volver a abrir los archivos de la última sesión',
+    crashRecovery: 'Conservar los cambios sin guardar por si la aplicación falla',
+    crashRecoveryHint:
+      'Cada pocos segundos, lo que has cambiado se escribe en una carpeta de la aplicación (nunca junto a tus archivos) y se ofrece en el siguiente inicio si la aplicación no terminó correctamente. Guardar, cerrar y salir lo eliminan.',
     newLineEnding: 'Final de línea en archivos nuevos',
     lineEndingAuto: 'Según el sistema',
     fontFamily: 'Fuente',
@@ -265,6 +277,9 @@ export const SETTINGS_TEXTS = translatable('settings', EN, {
     language: 'Język',
     languageAuto: 'System',
     restoreSession: 'Otwórz ponownie pliki z ostatniej sesji',
+    crashRecovery: 'Zachowuj niezapisane zmiany na wypadek awarii',
+    crashRecoveryHint:
+      'Co kilka sekund to, co zmieniono, jest zapisywane w folderze aplikacji (nigdy obok twoich plików) i proponowane przy następnym uruchomieniu, jeśli aplikacja nie zakończyła się poprawnie. Zapis, zamknięcie i wyjście usuwają te dane.',
     newLineEnding: 'Koniec wiersza dla nowych plików',
     lineEndingAuto: 'Jak w systemie',
     fontFamily: 'Czcionka',
@@ -333,6 +348,9 @@ export const SETTINGS_TEXTS = translatable('settings', EN, {
     language: 'Язык',
     languageAuto: 'Система',
     restoreSession: 'Открывать файлы из прошлой сессии',
+    crashRecovery: 'Сохранять несохранённые изменения на случай сбоя',
+    crashRecoveryHint:
+      'Каждые несколько секунд изменённое записывается в папку приложения (никогда рядом с вашими файлами) и предлагается при следующем запуске, если приложение завершилось некорректно. Сохранение, закрытие и выход удаляют эти данные.',
     newLineEnding: 'Окончание строк в новых файлах',
     lineEndingAuto: 'Как в системе',
     fontFamily: 'Шрифт',

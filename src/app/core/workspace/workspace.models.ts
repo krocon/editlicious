@@ -1,3 +1,5 @@
+import { DocInfo } from '../editor/editor.models';
+
 /** Mirror of Rust `session_file.rs` (design 004 E5). */
 export type TabsMode = 'auto' | 'show' | 'hide';
 
@@ -23,6 +25,39 @@ export interface SessionFile {
   findHistory: string[];
   replaceHistory: string[];
 }
+
+/**
+ * A journal of unsaved changes another run left behind when it died (Rust `recovery.rs`,
+ * design 036) – what the offer at the start shows. Never the text.
+ */
+export interface RecoveryItem {
+  /** What `recoveryRestore` and `recoveryDiscard` take. */
+  key: string;
+  /** The file the document belongs to; `null` for an unnamed one. */
+  path: string | null;
+  /** Its file name, empty for an unnamed document. */
+  name: string;
+  /** When the journal was last written (milliseconds since 1970). */
+  savedMs: number;
+  /**
+   * `ready`: comes back as it was. `detached`: the file changed since – the text comes back as a
+   * new, unnamed document. `baseChanged`: the file changed and the journal cannot be applied.
+   * `damaged`: not readable.
+   */
+  state: 'ready' | 'detached' | 'baseChanged' | 'damaged';
+}
+
+/** A document brought back from a journal (Rust `RecoveredDoc`). */
+export interface RecoveredDoc {
+  info: DocInfo;
+  /** `false`: the end of the journal was damaged – the last changes are missing. */
+  complete: boolean;
+  /** The document lost its file and came back unnamed. */
+  detached: boolean;
+}
+
+/** What the status line should say about the journals (Rust `RecoveryStatus`). */
+export type RecoveryStatus = { kind: 'failed'; id: number } | { kind: 'resumed'; id: number };
 
 /** Mirror of Rust `path_input.rs` (prompt 024): one folder entry matching the typed path. */
 export interface PathEntry {

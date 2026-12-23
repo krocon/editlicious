@@ -84,6 +84,39 @@
 | `playwright` 1.66.1 (dev, Apache-2.0, przypięta wersja) | Steruje komponentem webowym w Chromium, Firefoksie i WebKicie (`scripts/embed-e2e.mjs`) – reguł pochodzenia workera i CSP nie da się sprawdzić w jsdom. Przypięta wersja jest kluczem pamięci podręcznej przeglądarek w CI; przeglądarki pobiera się osobno | 034 |
 | `@angular/elements` (MIT, ta sama wersja co Angular) | Zamienia komponent edytora w Custom Element `<editlicious-editor>` (atrybuty ↔ wejścia, zdarzenia); tylko w paczce `pnpm build:element`, brak w aplikacji | 025 |
 
+## Odzyskiwanie po awarii (036)
+
+Niezapisane zmiany są zapisywane co dwie sekundy oraz gdy okno traci fokus, w folderze aplikacji; po awarii następne
+uruchomienie je proponuje. Ustawienie *Zachowuj niezapisane zmiany na wypadek awarii* (domyślnie włączone).
+
+- **Gdzie:** `recovery/` w folderze danych aplikacji (macOS
+  `~/Library/Application Support/io.github.krocon.editlicious/`, Linux `~/.local/share/…`, Windows `%APPDATA%\…`),
+  folder 0700, pliki 0600. Nazwy `<instancja>~<dokument>~<generacja>.edj` – nic ze ścieżek użytkownika. Nigdy obok
+  plików użytkownika, nigdy w logu, nigdy przez IPC.
+- **Co** (`ed-core`, `document/journal.rs`): jeden plik na zmieniony dokument – nagłówek, opcjonalnie cały tekst
+  (migawka), potem wpisy dopisywane w trakcie pracy. Tekst zmienia się dokładnie w dwóch miejscach
+  (`Document::apply_raw`, `rewrite_breaks`); oba zapisują wpis. Cofanie i ponawianie są tam zwykłymi zmianami. Ramki
+  z długością i sumą: dziennik ucięty przez awarię liczy się do ostatniego pełnego wpisu.
+- **Małe i duże:** teksty do 1 MiB są za każdym razem zapisywane w całości. Większe pliki *nie są kopiowane*:
+  dziennik opiera się na samym pliku, rozpoznawanym po rozmiarze, czasie modyfikacji i sumie z próbek (około 200 KiB
+  odczytu). Zmiana zbyt duża dla dziennika (32 MiB między dwoma zapisami, 64 MiB na dziennik) rozpoczyna nową
+  generację z migawką, zapisywaną w tle z klonu rope.
+- **Nigdy na drodze pisania** (`src-tauri/src/recovery.rs`): dokument jest blokowany tylko po to, by zabrać jego
+  wpisy; pliki są zapisywane potem. Pomiar na 1 GB: 100 naciśnięć 27 ms bez dziennika i 30 ms z nim, *wliczając*
+  zapis; 4,6 KB dziennika na 100 naciśnięć; migawka 1 GB trwa 2,3 s.
+- **Awaria czy nie:** każda działająca instancja trzyma blokadę na `<instancja>.lock`; system zwalnia ją, gdy proces
+  się kończy – jakkolwiek. Dzienniki, których instancja nie trzyma blokady, są osierocone i proponowane: dla każdego
+  dokumentu *Przywróć* (otwarty i zmieniony, nic nie trafia do pliku), *Odrzuć* albo *Później*. Jeśli plik się
+  zmienił: migawka wraca jako nowy dokument bez nazwy; dziennika opartego na pliku nie da się zastosować i jest to
+  komunikowane.
+- **Znikają** po zapisie, zamknięciu (także „Nie zapisuj”), cofnięciu do zapisanego stanu i czystym wyjściu.
+  Nieudany zapis (pełny dysk) jest zgłaszany raz na pasku stanu; praca trwa dalej.
+- Nie jest przywracana: historia cofania. Nie zbudowano: „wyjście bez pytań”.
+
+Polecenia: `recovery_configure(enabled)`, `recovery_flush`, `recovery_list`, `recovery_restore(key)`,
+`recovery_discard(key)`, zdarzenie `recovery-status`; `recovery_auto_answer` odpowiada na propozycję w testach
+end-to-end (tylko kompilacje debugowe).
+
 ## Kontrakt między Rustem a TypeScriptem (035)
 
 DTO są pisane ręcznie po obu stronach (`model.rs` ↔ `*.models.ts`) i sprawdzane testami:

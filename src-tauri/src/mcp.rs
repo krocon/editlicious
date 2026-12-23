@@ -33,6 +33,9 @@ const PREVIEW: usize = 160;
 
 /// What the tools tell the UI (Tauri events in the app, a recorder in tests).
 pub trait Ui: Send + Sync {
+    /// A session the tools made, before anyone else can reach it (recovery starts to follow
+    /// it: design 036).
+    fn created(&self, _id: u64, _session: &mut Session) {}
     /// A document was opened or created: add a tab.
     fn opened(&self, info: &DocInfo, activate: bool);
     fn activate(&self, id: u64);
@@ -353,7 +356,9 @@ impl Tools {
                         })?;
                 let doc = Document::from_loaded(loaded, &path);
                 let id = self.sessions.reserve_id();
-                self.sessions.insert(id, Session::new(doc, id));
+                let mut session = Session::new(doc, id);
+                self.ui.created(id, &mut session);
+                self.sessions.insert(id, session);
                 let info = lock_doc(&self.sessions.get(id)?).doc.info(id);
                 self.ui.opened(&info, true);
                 Ok(serde_json::to_value(info).unwrap_or_default())
@@ -365,8 +370,9 @@ impl Tools {
                 } else {
                     LineEnding::Lf
                 };
-                self.sessions
-                    .insert(id, Session::new(Document::new_empty(le), id));
+                let mut session = Session::new(Document::new_empty(le), id);
+                self.ui.created(id, &mut session);
+                self.sessions.insert(id, session);
                 let info = lock_doc(&self.sessions.get(id)?).doc.info(id);
                 self.ui.opened(&info, true);
                 Ok(serde_json::to_value(info).unwrap_or_default())

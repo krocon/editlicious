@@ -61,6 +61,8 @@ export interface Settings {
   wordSuggest: boolean;
   /** Suggestions include typical words of the language (prompt 023). */
   keywordSuggest: boolean;
+  /** Unsaved changes are journalled for the case of a crash (design 036). */
+  crashRecovery: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -91,6 +93,7 @@ export const DEFAULT_SETTINGS: Settings = {
   decimalSeparator: 'auto',
   wordSuggest: false,
   keywordSuggest: true,
+  crashRecovery: true,
 };
 
 export interface LoadedSettings {

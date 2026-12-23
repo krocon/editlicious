@@ -42,6 +42,15 @@
         />
         {{ t.restoreSession }}
       </label>
+      <label class="check">
+        <input
+          type="checkbox"
+          [checked]="s.crashRecovery"
+          (change)="set('crashRecovery', checked($event))"
+        />
+        {{ t.crashRecovery }}
+      </label>
+      <p class="hint">{{ t.crashRecoveryHint }}</p>
     </fieldset>
 
     <fieldset>

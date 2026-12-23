@@ -1,7 +1,14 @@
 import { Injectable } from '@angular/core';
 import { WorkspaceApi } from '../app/core/workspace/workspace-api';
 import { FsError } from '../app/core/errors/fs-error';
-import { PathCompletion, SessionFile } from '../app/core/workspace/workspace.models';
+import {
+  PathCompletion,
+  RecoveredDoc,
+  RecoveryItem,
+  RecoveryStatus,
+  SessionFile,
+} from '../app/core/workspace/workspace.models';
+import { docInfo } from './fake-editor-api';
 
 /** Test double of {@link WorkspaceApi}. Never imported by app code. */
 @Injectable()
@@ -81,5 +88,65 @@ export class FakeWorkspaceApi extends WorkspaceApi {
   onOpenFiles(fn: (paths: string[]) => void): Promise<() => void> {
     this.openFiles = fn;
     return Promise.resolve(() => (this.openFiles = null));
+  }
+
+  // recovery after a crash (design 036)
+  /** What a run that died left behind. */
+  orphans: RecoveryItem[] = [];
+  /** `recoveryConfigure` calls. */
+  recoveryEnabled: boolean[] = [];
+  recoveryFlushes = 0;
+  restored: string[] = [];
+  discarded: string[] = [];
+  /** The answer of the end-to-end switch (normally none). */
+  autoAnswer: string | null = null;
+  /** Next answer of `recoveryRestore` (an error to throw, or nothing). */
+  restoreError: unknown = null;
+  /** What a restored document is like, by key. */
+  restoredAs: Record<string, Partial<RecoveredDoc>> = {};
+  /** The listener of `recovery-status` (tests call it). */
+  recoveryStatus: ((s: RecoveryStatus) => void) | null = null;
+  private nextRecovered = 900;
+
+  recoveryConfigure(enabled: boolean): Promise<void> {
+    this.recoveryEnabled.push(enabled);
+    return Promise.resolve();
+  }
+  recoveryFlush(): Promise<void> {
+    this.recoveryFlushes++;
+    return Promise.resolve();
+  }
+  recoveryList(): Promise<RecoveryItem[]> {
+    return Promise.resolve(this.orphans);
+  }
+  recoveryRestore(key: string): Promise<RecoveredDoc> {
+    if (this.restoreError) {
+      const e = this.restoreError;
+      this.restoreError = null;
+      return Promise.reject(e);
+    }
+    this.restored.push(key);
+    const item = this.orphans.find((o) => o.key === key);
+    this.orphans = this.orphans.filter((o) => o.key !== key);
+    const detached = item?.state === 'detached';
+    const info = docInfo({
+      id: this.nextRecovered++,
+      path: detached ? null : (item?.path ?? null),
+      name: detached ? 'Untitled' : item?.name || 'Untitled',
+      dirty: true,
+    });
+    return Promise.resolve({ info, complete: true, detached, ...this.restoredAs[key] });
+  }
+  recoveryDiscard(key: string): Promise<void> {
+    this.discarded.push(key);
+    this.orphans = this.orphans.filter((o) => o.key !== key);
+    return Promise.resolve();
+  }
+  recoveryAutoAnswer(): Promise<string | null> {
+    return Promise.resolve(this.autoAnswer);
+  }
+  onRecoveryStatus(fn: (s: RecoveryStatus) => void): Promise<() => void> {
+    this.recoveryStatus = fn;
+    return Promise.resolve(() => (this.recoveryStatus = null));
   }
 }

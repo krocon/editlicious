@@ -61,7 +61,11 @@ Los paquetes están en la [página de releases](https://github.com/krocon/editli
 | Windows 10/11 | instalador `.exe`, `.msi` | aún sin firma de código: SmartScreen → Más información → Ejecutar de todas formas |
 | Linux | `.deb`, `.rpm`, `.AppImage` | |
 
-Sin telemetría, sin cuentas, sin comprobaciones automáticas de actualización.
+Sin telemetría, sin cuentas, sin comprobaciones automáticas de actualización. Lo único que editlicious escribe por su
+cuenta: cada pocos segundos, los cambios sin guardar de los documentos abiertos van a una carpeta `recovery` dentro de
+la carpeta de datos de la aplicación (solo legible por ti, nunca junto a tus archivos), para que un fallo cueste
+segundos y no tu trabajo. Guardar, cerrar y salir los eliminan; *Ajustes → Conservar los cambios sin guardar por si la
+aplicación falla* lo desactiva.
 
 ## Sitio web y demo en vivo
 

@@ -14,6 +14,7 @@ use crate::editor::{Clipboard, Session};
 use crate::error::{FsError, FsErrorCode};
 use crate::model::AppInfo;
 use crate::playback::{self, PlaybackCheck, PlaybackEvent, RecordingInfo, Source};
+use crate::recovery::{self, RecoveredDoc, Recovery, RecoveryItem};
 use crate::session_file::{self, SessionFile};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -48,6 +49,9 @@ pub struct AppState {
     mcp_server: Mutex<Option<crate::mcp::Server>>,
     /// The running video export – a new one or `cancel_export` stops it (design 017).
     exporting: Mutex<Option<Arc<AtomicBool>>>,
+    /// Recovery after a crash (design 036), started with the first command that needs it;
+    /// `None` inside: its folder cannot be used.
+    recovery: std::sync::OnceLock<Option<Arc<Recovery>>>,
 }
 
 impl AppState {
@@ -201,6 +205,7 @@ pub async fn open_document(
     let path = file_path(&path)?;
     let opts = load_options(encoding.as_deref(), as_text)?;
     let sessions = state.sessions.clone();
+    let recovery = started_recovery(&state);
     // the user's own word lists may have changed (design 023 E13)
     let words = config_dir(&app).ok();
     blocking(move || {
@@ -218,7 +223,11 @@ pub async fn open_document(
         }
         let doc = Document::from_loaded(loaded, &path);
         let id = sessions.reserve_id();
-        sessions.insert(id, Session::new(doc, id));
+        let mut session = Session::new(doc, id);
+        if let Some(r) = &recovery {
+            r.watch(id, &mut session);
+        }
+        sessions.insert(id, session);
         info_of(&sessions, id)
     })
     .await
@@ -243,7 +252,11 @@ pub async fn new_document(
     } else {
         LineEnding::Lf
     }));
-    state.sessions.insert(id, Session::new(doc, id));
+    let mut session = Session::new(doc, id);
+    if let Some(r) = started_recovery(&state) {
+        r.watch(id, &mut session);
+    }
+    state.sessions.insert(id, session);
     info_of(&state.sessions, id)
 }
 
@@ -253,6 +266,10 @@ pub async fn close_document(state: State<'_, AppState>, id: u64) -> Result<(), F
         c.stop();
     }
     state.sessions.remove(id);
+    // closed (saved, or "don't save"): nothing to recover
+    if let Some(r) = started_recovery(&state) {
+        r.forget(id);
+    }
     Ok(())
 }
 
@@ -579,9 +596,14 @@ pub async fn save_document(
         file_path(p)?;
     }
     let handle = state.sessions.get(id)?;
+    let recovery = started_recovery(&state);
     blocking(move || {
         let mut s = lock_doc(&handle);
         s.doc.save(&req)?;
+        // saved: the journal of the unsaved changes goes at once (design 036)
+        if let Some(r) = &recovery {
+            r.saved(id, &mut s);
+        }
         Ok(s.doc.info(id))
     })
     .await
@@ -612,6 +634,7 @@ pub async fn reload_document(
     let only_if_clean = only_if_clean.unwrap_or(false);
     let handle = state.sessions.get(id)?;
     let opts = load_options(encoding.as_deref(), as_text)?;
+    let recovery = started_recovery(&state);
     blocking(move || {
         let path = lock_doc(&handle)
             .doc
@@ -632,6 +655,10 @@ pub async fn reload_document(
             ));
         }
         s.replace_document(Document::from_loaded(loaded, &path));
+        // a fresh text from disk: nothing unsaved any more
+        if let Some(r) = &recovery {
+            r.watch(id, &mut s);
+        }
         Ok(s.doc.info(id))
     })
     .await
@@ -826,8 +853,131 @@ pub async fn take_over_close(state: State<'_, AppState>) -> Result<(), FsError> 
 /// Quits after the frontend has dealt with unsaved files.
 #[tauri::command]
 pub async fn quit_app(app: AppHandle) -> Result<(), FsError> {
+    clean_exit(&app);
     app.exit(0);
     Ok(())
+}
+
+// ---------------------------------------------------------------- recovery (design 036)
+
+/// Recovery, if it was started in this run.
+fn started_recovery(state: &AppState) -> Option<Arc<Recovery>> {
+    state.recovery.get().cloned().flatten()
+}
+
+/// Starts recovery on first use: the folder in the app's data folder, the mark that this
+/// instance lives, and the thread that writes the journals every few seconds.
+fn recovery_of(app: &AppHandle) -> Option<Arc<Recovery>> {
+    let state = app.state::<AppState>();
+    state
+        .recovery
+        .get_or_init(|| {
+            let dir = app.path().app_data_dir().ok()?.join(recovery::FOLDER);
+            let r = Arc::new(Recovery::open(&dir).ok()?);
+            let (worker, sessions, handle) = (r.clone(), state.sessions.clone(), app.clone());
+            std::thread::Builder::new()
+                .name("recovery".into())
+                .spawn(move || {
+                    loop {
+                        std::thread::sleep(recovery::INTERVAL);
+                        tell_recovery(&handle, worker.flush(&sessions));
+                    }
+                })
+                .ok()?;
+            Some(r)
+        })
+        .clone()
+}
+
+/// What the status line should say about the journals.
+fn tell_recovery(app: &AppHandle, said: Vec<recovery::RecoveryStatus>) {
+    use tauri::Emitter;
+    for s in said {
+        let _ = app.emit("recovery-status", s);
+    }
+}
+
+/// A clean end: nothing of this run stays in the recovery folder.
+pub fn clean_exit(app: &AppHandle) {
+    if let Some(r) = started_recovery(&app.state::<AppState>()) {
+        r.clear();
+    }
+}
+
+/// The setting "keep unsaved changes for the case of a crash" – and the start of recovery.
+#[tauri::command]
+pub async fn recovery_configure(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> Result<(), FsError> {
+    let sessions = state.sessions.clone();
+    blocking(move || {
+        if let Some(r) = recovery_of(&app) {
+            r.set_enabled(enabled, &sessions);
+            tell_recovery(&app, r.flush(&sessions));
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// Writes the journals now (the window lost the focus).
+#[tauri::command]
+pub async fn recovery_flush(app: AppHandle, state: State<'_, AppState>) -> Result<(), FsError> {
+    let sessions = state.sessions.clone();
+    let recovery = started_recovery(&state);
+    blocking(move || {
+        if let Some(r) = recovery {
+            tell_recovery(&app, r.flush(&sessions));
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// What an instance that died left behind – for the offer at the start. Never the text.
+#[tauri::command]
+pub async fn recovery_list(app: AppHandle) -> Result<Vec<RecoveryItem>, FsError> {
+    blocking(move || Ok(recovery_of(&app).map_or_else(Vec::new, |r| r.list()))).await
+}
+
+/// Brings a document back: open and changed, nothing written to the user's file.
+#[tauri::command]
+pub async fn recovery_restore(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    key: String,
+) -> Result<RecoveredDoc, FsError> {
+    let sessions = state.sessions.clone();
+    blocking(move || {
+        let r = recovery_of(&app)
+            .ok_or_else(|| FsError::new(FsErrorCode::NotFound, "no recovery", None))?;
+        r.restore(&key, &sessions)
+    })
+    .await
+}
+
+/// Throws a journal away.
+#[tauri::command]
+pub async fn recovery_discard(app: AppHandle, key: String) -> Result<(), FsError> {
+    blocking(move || match recovery_of(&app) {
+        Some(r) => r.discard(&key),
+        None => Ok(()),
+    })
+    .await
+}
+
+/// The end-to-end checks answer the offer at the start without a click: `restore`, `discard`
+/// or `later` from `EDITLICIOUS_E2E_RECOVERY` – in debug builds only (`scripts/app-e2e.mjs`).
+#[tauri::command]
+pub async fn recovery_auto_answer() -> Result<Option<String>, FsError> {
+    if !cfg!(debug_assertions) {
+        return Ok(None);
+    }
+    Ok(std::env::var("EDITLICIOUS_E2E_RECOVERY")
+        .ok()
+        .filter(|a| matches!(a.as_str(), "restore" | "discard" | "later")))
 }
 
 fn io_error(message: impl Into<String>) -> FsError {
@@ -944,6 +1094,11 @@ use crate::mcp::payload;
 struct TauriUi(AppHandle);
 
 impl crate::mcp::Ui for TauriUi {
+    fn created(&self, id: u64, session: &mut Session) {
+        if let Some(r) = started_recovery(&self.0.state::<AppState>()) {
+            r.watch(id, session);
+        }
+    }
     fn opened(&self, info: &DocInfo, activate: bool) {
         self.emit("mcp-opened", payload::opened(info, activate));
     }

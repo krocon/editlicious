@@ -5,11 +5,12 @@ import type { AppInfo } from '../../app/core/about/about.models';
 import type { McpEvent, McpInfo } from '../../app/core/mcp/mcp-api';
 import type { ExportEvent, PlaybackCheck, PlaybackEvent, RecordingInfo } from '../../app/core/recording/recording.models';
 import type { LoadedSettings } from '../../app/core/settings/settings.models';
-import type { PathCompletion, SessionFile } from '../../app/core/workspace/workspace.models';
+import type { PathCompletion, RecoveredDoc, RecoveryItem, RecoveryStatus, SessionFile } from '../../app/core/workspace/workspace.models';
 
 export const SETTINGS = {
   "value": {
     "colorSwatches": false,
+    "crashRecovery": false,
     "decimalSeparator": "comma",
     "expandWeights": {
       "_": 2.0,
@@ -49,6 +50,7 @@ export const SETTINGS = {
 export const SETTINGS_FINE = {
   "value": {
     "colorSwatches": true,
+    "crashRecovery": true,
     "decimalSeparator": "auto",
     "expandWeights": {},
     "ffmpegPath": "",
@@ -382,3 +384,68 @@ export const MCP_EVENTS = [
     "kind": "status"
   }
 ] satisfies McpEvent[];
+
+export const RECOVERY_ITEMS = [
+  {
+    "key": "4711-1766500000000-0~3~2.edj",
+    "name": "notes.txt",
+    "path": "/home/me/notes.txt",
+    "savedMs": 1766500000000,
+    "state": "ready"
+  },
+  {
+    "key": "4711-1766500000000-0~3~2.edj",
+    "name": "notes.txt",
+    "path": "/home/me/notes.txt",
+    "savedMs": 1766500000000,
+    "state": "detached"
+  },
+  {
+    "key": "4711-1766500000000-0~3~2.edj",
+    "name": "notes.txt",
+    "path": "/home/me/notes.txt",
+    "savedMs": 1766500000000,
+    "state": "baseChanged"
+  },
+  {
+    "key": "4711-1766500000000-0~3~2.edj",
+    "name": "notes.txt",
+    "path": null,
+    "savedMs": 1766500000000,
+    "state": "damaged"
+  }
+] satisfies RecoveryItem[];
+
+export const RECOVERED_DOC = {
+  "complete": true,
+  "detached": true,
+  "info": {
+    "bom": false,
+    "canRedo": false,
+    "canUndo": false,
+    "charCount": 8,
+    "decodeErrors": false,
+    "dirty": false,
+    "encoding": "UTF-8",
+    "fileSize": 0,
+    "id": 7,
+    "inexactEncoding": false,
+    "lineCount": 3,
+    "lineEnding": "lf",
+    "mixedLineEndings": false,
+    "name": "Untitled",
+    "path": null,
+    "revision": 0
+  }
+} satisfies RecoveredDoc;
+
+export const RECOVERY_STATUS = [
+  {
+    "id": 7,
+    "kind": "failed"
+  },
+  {
+    "id": 7,
+    "kind": "resumed"
+  }
+] satisfies RecoveryStatus[];

@@ -35,7 +35,7 @@
 | Rust | `pnpm rust:fmt`, `pnpm rust:lint` (clippy `-D warnings`), `pnpm rust:test` (ganzer Workspace inkl. `ed-core`) |
 | Messungen | `cd src-tauri && cargo test -p ed-core --release -- --ignored --nocapture measure_` (`ED_MEASURE_MB=100` für einen kurzen Lauf, `ED_MEASURE_LIMITS=1` mit Grenzen) |
 | Vertrag Rust ↔ TS | `pnpm contract:update` nach jeder DTO-Änderung (schreibt die Beispiele neu), dann `pnpm check` |
-| Zufallstests, viele Fälle | `cd src-tauri && cargo test -p ed-core --release -- --ignored random_many` |
+| Zufallstests, viele Fälle | `cd src-tauri && cargo test -p ed-core --release -- --ignored random_many random_journals_many` |
 | Alles prüfen | `pnpm check` |
 | Release | `pnpm version:set X.Y.Z`, `pnpm release:notes`, `pnpm notices` + `pnpm licenses:report` (nach Abhängigkeitsänderungen!); Pipeline testen: Workflow „Release“ Modus `dry-run` (kein Release) – Ablauf `docs/release.md` |
 | Webseite | `pnpm site:test`; Demo-Engine `pnpm site:demo` (braucht wasm32-Ziel) bzw. Workflow „Site demo“ |
@@ -95,6 +95,8 @@ src-tauri/                    Rust (Tauri 2), Crate `editlicious`, Lib `ed_lib`
   src/app_menu.rs             natives macOS-Menü aus dem Frontend-Modell (ohne vordefiniertes Edit-Menü)
   src/keymap_file.rs          keymap.json laden
   src/session_file.rs         session.json (offene Dateien, zuletzt benutzt, Tab-Modus)
+  src/recovery.rs             Wiederherstellung nach einem Absturz (036): Journal-Datei je geändertem Dokument im
+                              Datenordner der App (`recovery/`), Sperrdatei je Instanz, Angebot beim Start
   src/settings.rs             settings.json (Einstellungen, nachsichtig laden, Werte begrenzen)
   src/user_words.rs           eigene Wortlisten words/*.txt für die Vervollständigung (023)
   src/export.rs               „Als Video exportieren …“ (Thread, Fortschritt, Abbruch)
@@ -105,7 +107,9 @@ src-tauri/                    Rust (Tauri 2), Crate `editlicious`, Lib `ed_lib`
     src/error.rs              FsError { code, message, path }
     src/contract.rs           Hilfen der Vertragstests Rust ↔ TypeScript (035); contract_tests.rs, random_tests.rs
                               und measure.rs sind Tests (`cfg(test)`)
-    src/document/             Rope, load (Encoding/BOM/Zeilenenden, UTF-16 ohne BOM, NUL-Bytes, Raten an der
+    src/document/             journal (Journal ungespeicherter Änderungen: Format, Schreiben, Dokument daraus
+                              neu bauen – 036),
+                              Rope, load (Encoding/BOM/Zeilenenden, UTF-16 ohne BOM, NUL-Bytes, Raten an der
                               ersten Nicht-UTF-8-Stelle – 032), save (atomar, kurzer Temp-Name, bei Hardlinks an
                               Ort und Stelle – 033), meta (was an einer Datei hängt: Attribute, ACL, Erstelldatum,
                               `ReplaceFileW`; je Plattform hinter `cfg`), history (Undo), registry, model
@@ -171,6 +175,10 @@ site/                         Werbe-Webseite (index.html, funktioniert ohne JS; 
   Dateien; Encoding, BOM und Zeilenende bleiben wie geladen, außer der Nutzer ändert sie. Was sonst an der Datei
   hängt (Eigentümer, erweiterte Attribute, ACL, Erstelldatum, Hardlinks), bleibt ebenfalls – Tabelle je
   Betriebssystem in `docs/architecture.md` („What saving keeps“); wer das Speichern ändert, hält sie aktuell.
+- **Wiederherstellung (036)**: Der Text ändert sich nur in `Document::apply_raw` und `rewrite_breaks` – wer einen
+  dritten Weg baut, muss ihn auch ins Journal schreiben (`journal::Record`), sonst passt das Journal nicht mehr zum
+  Text (die Zufallstests `random_journals_*` merken es). Die Sicherungen enthalten Text des Nutzers: nie loggen,
+  nie über IPC, nur im Ordner `recovery`.
 - **Sicherheit**: keine Tauri-Plugins mit breitem Dateisystem- oder Shell-Zugriff für die WebView; Dialoge nur über
   die Rust-API; CSP strikt (`style-src 'unsafe-inline'` wegen Angulars Laufzeit-Styles). Dateiinhalte nie loggen.
 - **Tastatur nur über Aktionen** (seit 004): jede Funktion ist eine Aktion in `action-catalog.ts` (Editor-Aktionen

@@ -25,7 +25,7 @@ use std::sync::atomic::AtomicBool;
 
 // ---------------------------------------------------------------- the generator
 
-struct Gen(Rng);
+pub(crate) struct Gen(pub(crate) Rng);
 
 /// What texts are made of: everything that has gone wrong in editors before.
 const PIECES: &[&str] = &[
@@ -76,16 +76,16 @@ const PIECES: &[&str] = &[
 ];
 
 impl Gen {
-    fn new(seed: u64) -> Self {
+    pub(crate) fn new(seed: u64) -> Self {
         Gen(Rng::new(
             seed.wrapping_mul(0x2545_f491_4f6c_dd1d) ^ 0x1234_5678,
         ))
     }
     /// In `0..n` (`n` > 0).
-    fn below(&mut self, n: usize) -> usize {
+    pub(crate) fn below(&mut self, n: usize) -> usize {
         (self.0.next_u64() % n.max(1) as u64) as usize
     }
-    fn chance(&mut self, p: f64) -> bool {
+    pub(crate) fn chance(&mut self, p: f64) -> bool {
         self.0.unit() < p
     }
     fn pick<'a, T>(&mut self, of: &'a [T]) -> &'a T {
@@ -97,7 +97,7 @@ impl Gen {
         (0..n).map(|_| *self.pick(PIECES)).collect()
     }
     /// A text of several lines; now and then (`long`: how often) with one very long line.
-    fn document(&mut self, long: f64) -> String {
+    pub(crate) fn document(&mut self, long: f64) -> String {
         let mut text = self.text(120);
         if self.chance(long) {
             let at = self.char_pos(&text);
@@ -120,7 +120,7 @@ impl Gen {
 
 /// Runs `case` for every seed; a failure names the seed and how to run it again. `test` is
 /// the name of the test function, `what` says which kind of case it was.
-fn each_seed(test: &str, what: &str, runs: u64, case: impl Fn(u64)) {
+pub(crate) fn each_seed(test: &str, what: &str, runs: u64, case: impl Fn(u64)) {
     let env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u64>().ok());
     let seeds: Vec<u64> = match env("ED_RANDOM_SEED") {
         Some(seed) => vec![seed],
@@ -283,7 +283,7 @@ fn random_pos(g: &mut Gen, s: &Session) -> Pos {
     Pos::new(line, ch)
 }
 
-fn random_command(g: &mut Gen, s: &Session) -> Command {
+pub(crate) fn random_command(g: &mut Gen, s: &Session) -> Command {
     let query = Query {
         pattern: (*g.pick(&["foo", "a", "x+", "\\d+", " ", "日", "(a)(b)?", "^", "o$"])).into(),
         regex: g.chance(0.5),

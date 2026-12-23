@@ -31,6 +31,7 @@ pub mod mcp;
 pub mod model;
 pub mod path_input;
 pub mod playback;
+pub mod recovery;
 pub mod session_file;
 pub mod settings;
 pub mod user_words;
@@ -132,10 +133,20 @@ pub fn run() {
             commands::mcp_disconnect,
             commands::export_video,
             commands::cancel_export,
+            commands::recovery_configure,
+            commands::recovery_flush,
+            commands::recovery_list,
+            commands::recovery_restore,
+            commands::recovery_discard,
+            commands::recovery_auto_answer,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|_app, _event| {
+            // a clean end leaves no journal behind (design 036); a crash never gets here
+            if let tauri::RunEvent::Exit = _event {
+                commands::clean_exit(_app);
+            }
             // macOS hands files from Finder ("open with", double click) as an event
             #[cfg(any(target_os = "macos", target_os = "ios"))]
             if let tauri::RunEvent::Opened { urls } = _event {

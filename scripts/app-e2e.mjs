@@ -12,6 +12,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import {
+  createWriteStream,
   existsSync,
   linkSync,
   mkdirSync,
@@ -19,6 +20,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -45,6 +47,9 @@ export function makeHome() {
         ? join(home, 'AppData', 'Roaming', IDENTIFIER)
         : join(home, '.config', IDENTIFIER);
   mkdirSync(configDir, { recursive: true });
+  // where the app keeps what is not configuration (the recovery journals, design 036)
+  const dataDir =
+    process.platform === 'linux' ? join(home, '.local', 'share', IDENTIFIER) : configDir;
   const files = join(base, 'files');
   mkdirSync(files);
   const env = {
@@ -57,7 +62,15 @@ export function makeHome() {
     // run next to an editlicious the user may have open (debug builds only, src-tauri/src/lib.rs)
     EDITLICIOUS_E2E: '1',
   };
-  return { base, home, configDir, files, env, remove: () => rmSync(base, { recursive: true, force: true }) };
+  return {
+    base,
+    home,
+    configDir,
+    dataDir,
+    files,
+    env,
+    remove: () => rmSync(base, { recursive: true, force: true }),
+  };
 }
 
 /**
@@ -65,7 +78,7 @@ export function makeHome() {
  * open) and connects the sidecar. `call(tool, args)` answers with the tool's result or throws
  * with its error text; `stop()` ends both, `kill()` ends the app the hard way (a crash).
  */
-export async function startApp(home, { args = [], settings = {} } = {}) {
+export async function startApp(home, { args = [], settings = {}, env = {} } = {}) {
   assert.ok(existsSync(APP), `${APP} is missing – pnpm tauri build --debug --no-bundle`);
   assert.ok(existsSync(SIDECAR), `${SIDECAR} is missing – pnpm mcp:dev`);
   const settingsFile = join(home.configDir, 'settings.json');
@@ -74,7 +87,7 @@ export async function startApp(home, { args = [], settings = {} } = {}) {
   const endpoint = join(home.configDir, 'mcp.json');
   rmSync(endpoint, { force: true });
 
-  const app = spawn(APP, args, { env: home.env, stdio: 'ignore' });
+  const app = spawn(APP, args, { env: { ...home.env, ...env }, stdio: 'ignore' });
   let exited = false;
   app.once('exit', () => (exited = true));
   for (let i = 0; !existsSync(endpoint); i++) {
@@ -125,7 +138,22 @@ export async function startApp(home, { args = [], settings = {} } = {}) {
       await once(app, 'exit');
     }
   };
-  return { call, until, stop: () => end('SIGTERM'), kill: () => end('SIGKILL'), pid: app.pid };
+  /** Resolves when the app has ended on its own (a clean quit). */
+  const ended = async (ms = 15000) => {
+    for (let waited = 0; !exited; waited += 100) {
+      assert.ok(waited < ms, 'the app did not end');
+      await sleep(100);
+    }
+    sidecar.kill();
+  };
+  return {
+    call,
+    until,
+    ended,
+    stop: () => end('SIGTERM'),
+    kill: () => end('SIGKILL'),
+    pid: app.pid,
+  };
 }
 
 const utf16 = (text, le) => {
@@ -223,6 +251,107 @@ const scenarios = {
       assert.deepEqual(left, []);
     } finally {
       await app.stop();
+      home.remove();
+    }
+  },
+
+  /**
+   * Prompt 036: unsaved changes survive `kill -9`. A file, an unnamed document and a large file
+   * (`E2E_BIG_MB`, default 300; the prompt's 1 GB: `E2E_BIG_MB=1000`) are edited, the process is
+   * killed, the next start restores them; saving and a clean quit leave nothing behind.
+   */
+  async '036'() {
+    const home = makeHome();
+    const journals = () => {
+      const dir = join(home.dataDir, 'recovery');
+      return existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.edj')) : [];
+    };
+    const textOf = async (app, id, from = 1, to = 3) => {
+      const r = await app.call('read_range', { id, from_line: from, to_line: to });
+      return r.text;
+    };
+    try {
+      // the files
+      const small = join(home.files, 'notes.txt');
+      writeFileSync(small, 'one\ntwo\n');
+      const big = join(home.files, 'big.log');
+      const mb = Number(process.env.E2E_BIG_MB ?? 300);
+      await new Promise((done) => {
+        const out = createWriteStream(big);
+        const block = '2026-12-23 10:00:00 INFO a line of a large log file, eighty bytes long ......\n'.repeat(13107);
+        let left = mb;
+        const more = () => {
+          while (left-- > 0) if (!out.write(block)) return out.once('drain', more);
+          out.end(done);
+        };
+        more();
+      });
+      const bigSize = statSync(big).size;
+
+      // ---- run 1: edit, wait for the journals, die
+      let app = await startApp(home);
+      const a = await app.call('open_document', { path: small });
+      await app.call('type_text', { id: a.id, text: 'before the crash ' });
+      const u = await app.call('new_document');
+      await app.call('type_text', { id: u.id, text: 'never saved 😀' });
+      const b = await app.call('open_document', { path: big });
+      await app.call('goto', { id: b.id, line: Math.floor(b.lineCount / 2), column: 1 });
+      const t0 = Date.now();
+      await app.call('type_text', { id: b.id, text: 'edited in the middle ' });
+      await app.until(() => journals().length === 3, 'three journals within the interval', 8000);
+      console.log(`  journals of three documents after ${Date.now() - t0} ms`);
+      // only the user can read them, the names say nothing, the large file is not copied
+      for (const name of journals()) {
+        const st = statSync(join(home.dataDir, 'recovery', name));
+        if (process.platform !== 'win32') assert.equal(st.mode & 0o777, 0o600, name);
+        assert.ok(!/notes|big/.test(name), name);
+        assert.ok(st.size < 1 << 20, `${name}: ${st.size} bytes for a file of ${bigSize}`);
+      }
+      // typed right before the end: this may be lost (it is younger than the interval)
+      await app.call('type_text', { id: a.id, text: 'LATE ' });
+      await app.kill();
+      assert.equal(readFileSync(small, 'utf8'), 'one\ntwo\n');
+      assert.equal(journals().length, 3);
+
+      // ---- run 2: the offer is answered with "restore"
+      app = await startApp(home, { env: { EDITLICIOUS_E2E_RECOVERY: 'restore' } });
+      let docs = [];
+      await app.until(async () => {
+        docs = (await app.call('list_documents')).documents.filter((d) => d.unsaved);
+        return docs.length === 3;
+      }, 'three restored documents');
+      const byName = (n) => docs.find((d) => d.name === n);
+      const notes = await textOf(app, byName('notes.txt').id);
+      assert.match(notes, /^(LATE )?before the crash one\ntwo\n$/);
+      console.log(`  notes.txt came back${notes.startsWith('LATE') ? ' with' : ' without'} the last word`);
+      const unnamed = docs.find((d) => !d.path);
+      assert.equal(await textOf(app, unnamed.id), 'never saved 😀');
+      const bigDoc = byName('big.log');
+      const middle = Math.floor(bigDoc.lines / 2);
+      assert.match(await textOf(app, bigDoc.id, middle, middle), /^edited in the middle 2026-12-23/);
+      // restoring wrote nothing to the user's files
+      assert.equal(readFileSync(small, 'utf8'), 'one\ntwo\n');
+      assert.equal(statSync(big).size, bigSize);
+
+      // ---- saving removes the journals; a clean quit leaves nothing at all
+      await app.call('save_document', { id: byName('notes.txt').id });
+      await app.call('save_document', { id: unnamed.id, path: join(home.files, 'new.txt') });
+      await app.call('save_document', { id: bigDoc.id });
+      assert.equal(readFileSync(join(home.files, 'new.txt'), 'utf8'), 'never saved 😀');
+      assert.equal(statSync(big).size, bigSize + 'edited in the middle '.length);
+      await app.until(() => journals().length === 0, 'no journal after saving', 8000);
+      await app.call('run_action', { action: 'app.quit' });
+      await app.ended();
+      assert.deepEqual(readdirSync(join(home.dataDir, 'recovery')), []);
+
+      // ---- switched off: nothing is written
+      app = await startApp(home, { settings: { crashRecovery: false } });
+      const c = await app.call('open_document', { path: small });
+      await app.call('type_text', { id: c.id, text: 'x' });
+      await sleep(3500);
+      assert.equal(journals().length, 0);
+      await app.stop();
+    } finally {
       home.remove();
     }
   },

@@ -84,6 +84,40 @@
 | `playwright` 1.66.1 (dev, Apache-2.0, versión fija) | Maneja el componente web en Chromium, Firefox y WebKit (`scripts/embed-e2e.mjs`): las reglas de origen de un worker y una CSP no se pueden probar en jsdom. La versión fija es la clave de la caché de navegadores en CI; los navegadores se descargan aparte | 034 |
 | `@angular/elements` (MIT, misma versión que Angular) | Convierte el componente del editor en Custom Element `<editlicious-editor>` (atributos ↔ inputs, eventos); solo en el bundle `pnpm build:element`, no en la app | 025 |
 
+## Recuperación tras un fallo (036)
+
+Los cambios sin guardar se escriben cada dos segundos, y cuando la ventana pierde el foco, en una carpeta de la
+aplicación; tras un fallo, el siguiente inicio los ofrece. Ajuste *Conservar los cambios sin guardar por si la
+aplicación falla* (activado por defecto).
+
+- **Dónde:** `recovery/` en la carpeta de datos de la aplicación (macOS
+  `~/Library/Application Support/io.github.krocon.editlicious/`, Linux `~/.local/share/…`, Windows `%APPDATA%\…`),
+  carpeta 0700, archivos 0600. Nombres `<instancia>~<documento>~<generación>.edj`: nada de las rutas del usuario.
+  Nunca junto a los archivos del usuario, nunca en un registro, nunca por IPC.
+- **Qué** (`ed-core`, `document/journal.rs`): un archivo por documento modificado: cabecera, opcionalmente el texto
+  completo (instantánea) y registros que se añaden mientras se trabaja. El texto cambia exactamente en dos lugares
+  (`Document::apply_raw`, `rewrite_breaks`); ambos escriben un registro. Deshacer y rehacer son allí cambios
+  corrientes. Tramas con longitud y suma: un diario cortado por el fallo vale hasta su último registro completo.
+- **Pequeños y grandes:** los textos de hasta 1 MiB se escriben enteros cada vez. Los archivos mayores *no se
+  copian*: el diario se apoya en el propio archivo, identificado por tamaño, fecha de modificación y una suma sobre
+  muestras (unos 200 KiB leídos). Un cambio demasiado grande para el diario (32 MiB entre dos escrituras, 64 MiB por
+  diario) inicia una nueva generación con una instantánea, escrita en segundo plano desde un clon de la rope.
+- **Nunca estorba al teclear** (`src-tauri/src/recovery.rs`): un documento solo se bloquea para recoger sus
+  registros; los archivos se escriben después. Medido con 1 GB: 100 pulsaciones 27 ms sin diario y 30 ms con él,
+  *incluida* su escritura; 4,6 KB de diario por 100 pulsaciones; una instantánea de 1 GB tarda 2,3 s.
+- **Fallo o no:** cada instancia en ejecución mantiene bloqueado `<instancia>.lock`; el sistema operativo lo libera
+  cuando el proceso termina, sea como sea. Los diarios cuya instancia no tiene bloqueo quedan huérfanos y se
+  ofrecen: por documento *Restaurar* (abierto y modificado, sin escribir nada en el archivo), *Descartar* o *Más
+  tarde*. Si el archivo cambió: una instantánea vuelve como documento nuevo sin nombre; un diario apoyado en el
+  archivo no se puede aplicar y lo indica.
+- **Desaparecen** al guardar, cerrar (también «No guardar»), deshacer hasta el estado guardado y salir limpiamente.
+  Una escritura fallida (disco lleno) se indica una vez en la barra de estado; el trabajo continúa.
+- No se restaura: el historial de deshacer. No construido: «salir sin preguntar».
+
+Comandos: `recovery_configure(enabled)`, `recovery_flush`, `recovery_list`, `recovery_restore(key)`,
+`recovery_discard(key)`, evento `recovery-status`; `recovery_auto_answer` responde a la oferta en las pruebas de
+extremo a extremo (solo compilaciones de depuración).
+
 ## Contrato entre Rust y TypeScript (035)
 
 Los DTO se escriben a mano en ambos lados (`model.rs` ↔ `*.models.ts`) y se comprueban con pruebas:

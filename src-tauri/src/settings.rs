@@ -71,6 +71,8 @@ pub struct Settings {
     pub word_suggest: bool,
     /// Suggestions include typical words of the language (prompt 023).
     pub keyword_suggest: bool,
+    /// Unsaved changes are journalled for the case of a crash (design 036) – on by default.
+    pub crash_recovery: bool,
 }
 
 impl Default for Settings {
@@ -103,6 +105,7 @@ impl Default for Settings {
             decimal_separator: "auto".into(),
             word_suggest: false,
             keyword_suggest: true,
+            crash_recovery: true,
         }
     }
 }

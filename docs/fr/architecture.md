@@ -84,6 +84,43 @@
 | `playwright` 1.66.1 (dev, Apache-2.0, version figée) | Pilote le composant web dans Chromium, Firefox et WebKit (`scripts/embed-e2e.mjs`) – les règles d’origine d’un worker et une CSP ne se testent pas dans jsdom. La version figée est la clé du cache des navigateurs en CI ; les navigateurs se téléchargent à part | 034 |
 | `@angular/elements` (MIT, même version qu'Angular) | Transforme le composant éditeur en Custom Element `<editlicious-editor>` (attributs ↔ entrées, événements) ; uniquement dans le bundle `pnpm build:element`, absent de l'app | 025 |
 
+## Récupération après un plantage (036)
+
+Les modifications non enregistrées sont écrites toutes les deux secondes, et quand la fenêtre perd le focus, dans un
+dossier de l’application ; après un plantage, le démarrage suivant les propose. Réglage *Conserver les modifications
+non enregistrées en cas de plantage* (activé par défaut).
+
+- **Où :** `recovery/` dans le dossier de données de l’application (macOS
+  `~/Library/Application Support/io.github.krocon.editlicious/`, Linux `~/.local/share/…`, Windows `%APPDATA%\…`),
+  dossier 0700, fichiers 0600. Noms `<instance>~<document>~<génération>.edj` – rien des chemins de l’utilisateur.
+  Jamais à côté des fichiers de l’utilisateur, jamais dans un journal de logs, jamais par IPC.
+- **Quoi** (`ed-core`, `document/journal.rs`) : un fichier par document modifié – un en-tête, éventuellement le texte
+  entier (instantané), puis des enregistrements ajoutés au fil du travail. Le texte change en deux endroits
+  exactement (`Document::apply_raw`, `rewrite_breaks`) ; tous deux écrivent un enregistrement. Annuler et rétablir y
+  sont des modifications ordinaires. Trames avec longueur et somme : un journal coupé par le plantage vaut jusqu’à
+  son dernier enregistrement complet.
+- **Petits et grands :** les textes jusqu’à 1 Mio sont écrits en entier à chaque fois. Les fichiers plus grands ne
+  sont *pas copiés* : le journal s’appuie sur le fichier lui-même, identifié par sa taille, sa date de modification
+  et une somme sur des échantillons (environ 200 Kio lus). Une modification trop grande pour le journal (32 Mio entre
+  deux écritures, 64 Mio par journal) ouvre une nouvelle génération avec un instantané, écrit en arrière-plan depuis
+  un clone de la rope.
+- **Jamais sur le chemin de la frappe** (`src-tauri/src/recovery.rs`) : un document n’est verrouillé que pour
+  prendre ses enregistrements ; les fichiers sont écrits ensuite. Mesuré sur 1 Go : 100 frappes 27 ms sans journal
+  et 30 ms avec, écriture *comprise* ; 4,6 Ko de journal pour 100 frappes ; un instantané de 1 Go prend 2,3 s.
+- **Plantage ou non :** chaque instance en cours garde un verrou sur `<instance>.lock` ; le système le libère quand
+  le processus se termine, quelle qu’en soit la manière. Les journaux dont l’instance n’a plus de verrou sont
+  orphelins et proposés : par document *Restaurer* (ouvert et modifié, rien n’est écrit dans le fichier),
+  *Abandonner* ou *Plus tard*. Si le fichier a changé : un instantané revient comme nouveau document sans nom ; un
+  journal qui s’appuie sur le fichier ne peut pas être appliqué et le dit.
+- **Supprimés** après enregistrement, fermeture (« Ne pas enregistrer » compris), annulation jusqu’à l’état
+  enregistré et sortie propre. Une écriture qui échoue (disque plein) est signalée une fois dans la barre d’état ; le
+  travail continue.
+- Non restauré : l’historique d’annulation. Non réalisé : « quitter sans demander ».
+
+Commandes : `recovery_configure(enabled)`, `recovery_flush`, `recovery_list`, `recovery_restore(key)`,
+`recovery_discard(key)`, événement `recovery-status` ; `recovery_auto_answer` répond à la proposition dans les tests
+de bout en bout (versions de débogage uniquement).
+
 ## Contrat entre Rust et TypeScript (035)
 
 Les DTO sont écrits à la main des deux côtés (`model.rs` ↔ `*.models.ts`) et vérifiés par des tests :

@@ -2,7 +2,7 @@
 
 > **Slug:** `wiederherstellung` · **Herkunft:** Durchsicht vom 23.12.2026, Punkt 5 · **Braucht:** 002–004, 009,
 > 035 (Zufallstests) · **Umfang:** L
-> Lies zuerst [000-arbeitsweise.md](000-arbeitsweise.md).
+> Lies zuerst [000-arbeitsweise.md](../000-arbeitsweise.md).
 
 ## Ziel
 

@@ -84,6 +84,41 @@
 | `playwright` 1.66.1 (dev, Apache-2.0, festgelegt) | steuert die Web Component in Chromium, Firefox und WebKit (`scripts/embed-e2e.mjs`) – die Origin-Regeln eines Workers und eine CSP lassen sich in jsdom nicht prüfen. Die festgelegte Version ist der Schlüssel des Browser-Caches in der CI; die Browser sind ein eigener Download | 034 |
 | `@angular/elements` (MIT, gleiche Version wie Angular) | macht die Editor-Komponente zum Custom Element `<editlicious-editor>` (Attribute ↔ Inputs, Events); nur im Bundle `pnpm build:element`, nicht in der App | 025 |
 
+## Wiederherstellung nach einem Absturz (036)
+
+Ungespeicherte Änderungen werden alle zwei Sekunden und beim Fokusverlust des Fensters in einen Ordner der App
+geschrieben; nach einem Absturz bietet der nächste Start sie an. Einstellung *Ungespeicherte Änderungen für den Fall
+eines Absturzes sichern* (Standard an).
+
+- **Wo:** `recovery/` im Datenordner der App (macOS `~/Library/Application Support/io.github.krocon.editlicious/`,
+  Linux `~/.local/share/…`, Windows `%APPDATA%\…`), Ordner 0700, Dateien 0600. Namen
+  `<Instanz>~<Dokument>~<Generation>.edj` – nichts vom Pfad des Nutzers. Nie neben den Dateien des Nutzers, nie im
+  Log, nie über IPC.
+- **Was** (`ed-core`, `document/journal.rs`): je geändertem Dokument eine Datei – Kopf, wahlweise der ganze Text
+  (Vollbild), dann Einträge, die beim Arbeiten angehängt werden. Der Text ändert sich an genau zwei Stellen
+  (`Document::apply_raw`, `rewrite_breaks`); beide schreiben einen Eintrag. Undo und Redo sind dort gewöhnliche
+  Änderungen. Rahmen mit Länge und Prüfsumme: ein vom Absturz abgeschnittenes Journal gilt bis zum letzten ganzen
+  Eintrag.
+- **Klein und groß:** Texte bis 1 MiB werden jedes Mal ganz geschrieben. Größere Dateien werden *nicht kopiert*:
+  das Journal baut auf der Datei selbst auf, erkannt an Größe, Änderungszeit und einer Prüfsumme über Ausschnitte
+  (rund 200 KiB gelesen). Eine Änderung, die zu groß fürs Journal ist (32 MiB zwischen zwei Sicherungen, 64 MiB je
+  Journal), beginnt eine neue Generation mit einem Vollbild, im Hintergrund aus einem Klon des Ropes geschrieben.
+- **Nie im Weg des Tippens** (`src-tauri/src/recovery.rs`): ein Dokument wird nur gesperrt, um seine Einträge
+  abzuholen; geschrieben wird nach der Sperre. Gemessen an 1 GB: 100 Tasten 27 ms ohne und 30 ms mit Journal,
+  das Schreiben *eingerechnet*; 4,6 KB Journal je 100 Tasten; ein Vollbild von 1 GB dauert 2,3 s.
+- **Absturz oder nicht:** jede laufende Instanz hält eine Sperre auf `<Instanz>.lock`; das Betriebssystem gibt sie
+  frei, wenn der Prozess endet – wie auch immer. Journale ohne gehaltene Sperre sind verwaist und werden angeboten:
+  je Dokument *Wiederherstellen* (offen und geändert, nichts in die Datei geschrieben), *Verwerfen* oder *Später*.
+  Hat sich die Datei geändert: ein Vollbild kommt als neues, unbenanntes Dokument zurück; ein Journal, das auf der
+  Datei aufbaut, lässt sich nicht anwenden und sagt das.
+- **Weg** nach Speichern, Schließen (auch „Nicht speichern“), Undo bis zum gespeicherten Stand und sauberem Beenden.
+  Ein fehlgeschlagenes Schreiben (Datenträger voll) meldet die Statuszeile einmal; die Arbeit geht weiter.
+- Nicht wiederhergestellt: der Undo-Verlauf. Nicht gebaut: „Beenden ohne Fragen“.
+
+Commands: `recovery_configure(enabled)`, `recovery_flush`, `recovery_list`, `recovery_restore(key)`,
+`recovery_discard(key)`, Ereignis `recovery-status`; `recovery_auto_answer` beantwortet das Angebot in
+Ende-zu-Ende-Läufen (nur Debug-Builds).
+
 ## Vertrag zwischen Rust und TypeScript (035)
 
 Die DTOs sind auf beiden Seiten von Hand geschrieben (`model.rs` ↔ `*.models.ts`) und werden von Tests geprüft:

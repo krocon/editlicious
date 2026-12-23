@@ -59,7 +59,10 @@ Pakiety znajdują się na [stronie wydań](https://github.com/krocon/editlicious
 | Windows 10/11 | instalator `.exe`, `.msi` | jeszcze niepodpisany: SmartScreen → Więcej informacji → Uruchom mimo to |
 | Linux | `.deb`, `.rpm`, `.AppImage` | |
 
-Bez telemetrii, bez konta, bez odpytywania o aktualizacje.
+Bez telemetrii, bez konta, bez odpytywania o aktualizacje. Jedyne, co editlicious zapisuje sam z siebie: co kilka
+sekund niezapisane zmiany otwartych dokumentów trafiają do folderu `recovery` w folderze danych aplikacji (czytelnego
+tylko dla ciebie, nigdy obok twoich plików), aby awaria kosztowała sekundy, a nie twoją pracę. Zapis, zamknięcie i
+wyjście je usuwają; *Ustawienia → Zachowuj niezapisane zmiany na wypadek awarii* to wyłącza.
 
 ## Strona internetowa i demo na żywo
 

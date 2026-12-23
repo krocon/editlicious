@@ -58,7 +58,11 @@ Pakete gibt es auf der [Releases-Seite](https://github.com/krocon/editlicious/re
 | Windows 10/11 | Setup `.exe`, `.msi` | noch nicht signiert: SmartScreen → Weitere Informationen → Trotzdem ausführen |
 | Linux | `.deb`, `.rpm`, `.AppImage` | |
 
-Keine Telemetrie, kein Konto, keine Update-Pings.
+Keine Telemetrie, kein Konto, keine Update-Pings. Das Einzige, was editlicious von sich aus schreibt: alle paar
+Sekunden gehen die ungespeicherten Änderungen offener Dokumente in einen Ordner `recovery` im Datenordner der App (nur
+für dich lesbar, nie neben deine Dateien), damit ein Absturz Sekunden kostet statt deiner Arbeit. Speichern,
+Schließen und Beenden entfernen sie; *Einstellungen → Ungespeicherte Änderungen für den Fall eines Absturzes sichern*
+schaltet es ab.
 
 ## Webseite und Live-Demo
 

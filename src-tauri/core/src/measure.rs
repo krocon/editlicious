@@ -89,6 +89,8 @@ const LIMITS: &[(&str, f64, bool)] = &[
     ("jump to the middle", 500.0, false),
     ("100 keystrokes in the middle", 5_000.0, false),
     ("  … same without highlighting", 1_000.0, false),
+    ("  … same with the recovery journal", 1_000.0, false),
+    ("snapshot of the whole text (recovery)", 10_000.0, true),
     ("find next from the middle", 1_000.0, true),
     ("count all matches", 2_000.0, true),
     ("replace all", 3_000.0, true),
@@ -226,6 +228,36 @@ fn measure_013() {
             run(&mut s, Command::Type { text: "x".into() });
         }
     });
+    // the recovery journal (design 036): the same keystrokes with every change kept and
+    // written to the journal file – in the app the writing happens every two seconds, off the
+    // typing path
+    {
+        use crate::document::journal::{Base, Header, Writer, file_id};
+        s.doc.journal(true);
+        let header = Header::of(&s.doc, Base::File, file_id(&s.doc));
+        let mut w = Writer::create(&dir.path().join("big.edj"), &header, None).unwrap();
+        let before = w.len();
+        step("  … same with the recovery journal", || {
+            for _ in 0..100 {
+                run(&mut s, Command::Type { text: "x".into() });
+            }
+            let pending = s.doc.take_journal();
+            w.append(&pending.records).unwrap();
+        });
+        println!(
+            "    journal: {} bytes for 100 keystrokes (≈ {:.1} MB for an hour at 5 keys a second)",
+            w.len() - before,
+            (w.len() - before) as f64 * 180.0 / 1e6
+        );
+        let header = Header::of(&s.doc, Base::Snapshot, file_id(&s.doc));
+        let rope = s.doc.rope().clone();
+        let snap = dir.path().join("snapshot.edj");
+        step("snapshot of the whole text (recovery)", || {
+            Writer::create(&snap, &header, Some(&rope)).unwrap()
+        });
+        let _ = std::fs::remove_file(&snap);
+        s.doc.journal(false);
+    }
     step("find next from the middle", || {
         run(
             &mut s,

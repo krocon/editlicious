@@ -62,7 +62,11 @@ Les paquets se trouvent sur la [page des releases](https://github.com/krocon/edi
 | Windows 10/11 | installateur `.exe`, `.msi` | pas encore signé : SmartScreen → Informations complémentaires → Exécuter quand même |
 | Linux | `.deb`, `.rpm`, `.AppImage` | |
 
-Aucune télémétrie, aucun compte, aucune vérification de mise à jour.
+Aucune télémétrie, aucun compte, aucune vérification de mise à jour. La seule chose qu’editlicious écrit de lui-même :
+toutes les quelques secondes, les modifications non enregistrées des documents ouverts vont dans un dossier `recovery`
+du dossier de données de l’application (lisible par vous seul, jamais à côté de vos fichiers), afin qu’un plantage
+coûte des secondes et non votre travail. Enregistrer, fermer et quitter les suppriment ; *Réglages → Conserver les
+modifications non enregistrées en cas de plantage* le désactive.
 
 ## Site web et démo en direct
 

@@ -55,7 +55,10 @@ Packages are on the [releases page](https://github.com/krocon/editlicious/releas
 | Windows 10/11 | setup `.exe`, `.msi` | not code-signed yet: SmartScreen → More info → Run anyway |
 | Linux | `.deb`, `.rpm`, `.AppImage` | |
 
-No telemetry, no account, no update pings.
+No telemetry, no account, no update pings. The one thing editlicious writes on its own: every few seconds, the
+unsaved changes of open documents go to a `recovery` folder inside the app’s data folder (readable only by you, never
+next to your files), so that a crash costs seconds instead of your work. Saving, closing and quitting remove them;
+*Settings → Keep unsaved changes for the case of a crash* turns it off.
 
 ## Website and live demo
 

@@ -65,6 +65,10 @@ pub enum FsErrorCode {
     /// Writing a file in place broke off (a file with hard links, design 033 E4): the file is
     /// incomplete, `path` names the copy with the complete new content beside it.
     WriteInterrupted,
+    /// A recovery journal that cannot be read (design 036).
+    RecoveryDamaged,
+    /// A recovery journal builds on a file that changed since – it cannot be applied.
+    RecoveryBaseChanged,
 }
 
 impl FsErrorCode {
@@ -99,6 +103,8 @@ impl FsErrorCode {
         FsErrorCode::FfmpegMissing,
         FsErrorCode::ReadOnly,
         FsErrorCode::WriteInterrupted,
+        FsErrorCode::RecoveryDamaged,
+        FsErrorCode::RecoveryBaseChanged,
     ];
 }
 
@@ -178,14 +184,16 @@ mod tests {
                 | FsErrorCode::InvalidRequest
                 | FsErrorCode::FfmpegMissing
                 | FsErrorCode::ReadOnly
-                | FsErrorCode::WriteInterrupted => seen += 1,
+                | FsErrorCode::WriteInterrupted
+                | FsErrorCode::RecoveryDamaged
+                | FsErrorCode::RecoveryBaseChanged => seen += 1,
             }
         }
-        assert_eq!(seen, 28);
+        assert_eq!(seen, 30);
         let mut names: Vec<String> = FsErrorCode::ALL.iter().map(|c| format!("{c:?}")).collect();
         names.sort();
         names.dedup();
-        assert_eq!(names.len(), 28, "a code is listed twice");
+        assert_eq!(names.len(), 30, "a code is listed twice");
     }
 
     #[test]

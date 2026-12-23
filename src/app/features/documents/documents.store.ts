@@ -3,7 +3,12 @@ import { EditorApi } from '../../core/editor/editor-api';
 import { DocInfo, Frame, OpenHow } from '../../core/editor/editor.models';
 import { describeFsError, FsError, toFsError } from '../../core/errors/fs-error';
 import { WorkspaceApi } from '../../core/workspace/workspace-api';
-import { SessionFile, TabsMode } from '../../core/workspace/workspace.models';
+import {
+  RecoveryItem,
+  RecoveryStatus,
+  SessionFile,
+  TabsMode,
+} from '../../core/workspace/workspace.models';
 import { AskService } from '../../shared/ask/ask.service';
 import { PickService } from '../../shared/pick/pick.service';
 import { FindStore } from '../find/find.store';
@@ -76,6 +81,11 @@ export class DocumentsStore {
       this.find.replaceHistory();
       if (this.started) untracked(() => this.persistSoon());
     });
+    // the setting "keep unsaved changes for the case of a crash" (design 036)
+    effect(() => {
+      const on = this.settings.settings().crashRecovery;
+      if (this.started) untracked(() => void this.ws.recoveryConfigure(on).catch(() => undefined));
+    });
   }
 
   // ---------------------------------------------------------------- start & session
@@ -89,6 +99,11 @@ export class DocumentsStore {
       this.find.findHistory.set(session.findHistory ?? []);
       this.find.replaceHistory.set(session.replaceHistory ?? []);
     }
+    // what a run that died left behind comes first: a file it brings back is not opened
+    // again from the session (design 036)
+    await this.ws.recoveryConfigure(this.settings.settings().crashRecovery).catch(() => undefined);
+    await this.recover();
+    void this.ws.onRecoveryStatus((s) => this.onRecoveryStatus(s)).catch(() => undefined);
     const paths = await this.api.startupPaths().catch((): string[] => []);
     if (paths.length > 0) {
       await this.openPaths(paths);
@@ -108,6 +123,72 @@ export class DocumentsStore {
     if (this.docs().length === 0) await this.newDoc();
     this.started = true;
     void this.ws.takeOverClose().catch(() => undefined);
+  }
+
+  // ---------------------------------------------------------------- recovery (design 036)
+
+  /**
+   * Offers the unsaved changes of a run that did not end cleanly: per document "restore",
+   * "discard" or "later" (it stays and is offered again at the next start).
+   */
+  async recover(): Promise<void> {
+    const items = await this.ws.recoveryList().catch((): RecoveryItem[] => []);
+    if (items.length === 0) return;
+    const auto = await this.ws.recoveryAutoAnswer().catch(() => null);
+    for (const item of items) {
+      const name = item.name || T.untitled;
+      const usable = item.state === 'ready' || item.state === 'detached';
+      const answer =
+        auto ??
+        (await this.ask.ask({
+          title: T.recoverTitle,
+          message: this.recoverText(item, name),
+          buttons: [
+            { id: 'later', label: T.recoverLater },
+            { id: 'discard', label: T.recoverDiscard },
+            ...(usable ? [{ id: 'restore', label: T.recoverRestore, primary: true }] : []),
+          ],
+          cancel: 'later',
+        }));
+      try {
+        if (answer === 'restore' && usable) {
+          const back = await this.ws.recoveryRestore(item.key);
+          if (back.info.path) this.remember(back.info.path);
+          this.add(back.info, true);
+          this.message.set(back.complete ? T.recovered(name) : T.recoveredIncomplete(name));
+        } else if (answer === 'discard') {
+          await this.ws.recoveryDiscard(item.key);
+        }
+      } catch (e) {
+        this.message.set(T.recoverFailed(name, describeFsError(toFsError(e))));
+      }
+    }
+  }
+
+  private recoverText(item: RecoveryItem, name: string): string {
+    const when = new Date(item.savedMs).toLocaleString();
+    switch (item.state) {
+      case 'ready':
+        return item.path ? T.recoverFile(name, when) : T.recoverUntitled(when);
+      case 'detached':
+        return T.recoverDetached(name, when);
+      case 'baseChanged':
+        return T.recoverBaseChanged(name, when);
+      default:
+        return T.recoverDamaged(when);
+    }
+  }
+
+  private onRecoveryStatus(s: RecoveryStatus): void {
+    const name = this.docs().find((d) => d.id === s.id)?.info.name ?? T.untitled;
+    this.message.set(s.kind === 'failed' ? T.backupFailed(name) : T.backupResumed(name));
+  }
+
+  /** The window lost the focus: write the journals now. */
+  onWindowBlur(): void {
+    if (this.started && this.settings.settings().crashRecovery) {
+      void this.ws.recoveryFlush().catch(() => undefined);
+    }
   }
 
   private async restore(

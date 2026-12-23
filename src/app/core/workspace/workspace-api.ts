@@ -2,7 +2,13 @@ import { Injectable } from '@angular/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { call } from '../backend/call';
-import { PathCompletion, SessionFile } from './workspace.models';
+import {
+  PathCompletion,
+  RecoveredDoc,
+  RecoveryItem,
+  RecoveryStatus,
+  SessionFile,
+} from './workspace.models';
 
 /**
  * The app around the editor (design 004): native file dialogs, the session file, window title,
@@ -30,6 +36,21 @@ export abstract class WorkspaceApi {
   abstract onFilesDropped(fn: (paths: string[]) => void): Promise<() => void>;
   /** Files the system hands over while the app runs ("open with", a second start). */
   abstract onOpenFiles(fn: (paths: string[]) => void): Promise<() => void>;
+
+  // ------------------------------------------------------------ recovery after a crash (036)
+
+  /** The setting: unsaved changes are journalled for the case of a crash – or not. */
+  abstract recoveryConfigure(enabled: boolean): Promise<void>;
+  /** Writes the journals now (the window lost the focus). */
+  abstract recoveryFlush(): Promise<void>;
+  /** What a run that died left behind. */
+  abstract recoveryList(): Promise<RecoveryItem[]>;
+  /** Brings a document back: open and changed, nothing written to its file. */
+  abstract recoveryRestore(key: string): Promise<RecoveredDoc>;
+  abstract recoveryDiscard(key: string): Promise<void>;
+  /** End-to-end checks only (debug builds): the answer to give without asking, else `null`. */
+  abstract recoveryAutoAnswer(): Promise<string | null>;
+  abstract onRecoveryStatus(fn: (s: RecoveryStatus) => void): Promise<() => void>;
 }
 
 @Injectable()
@@ -90,5 +111,33 @@ export class TauriWorkspaceApi extends WorkspaceApi {
     return getCurrentWebview().onDragDropEvent((e) => {
       if (e.payload.type === 'drop' && e.payload.paths.length > 0) fn(e.payload.paths);
     });
+  }
+
+  recoveryConfigure(enabled: boolean): Promise<void> {
+    return call<void>('recovery_configure', { enabled });
+  }
+
+  recoveryFlush(): Promise<void> {
+    return call<void>('recovery_flush');
+  }
+
+  recoveryList(): Promise<RecoveryItem[]> {
+    return call<RecoveryItem[]>('recovery_list');
+  }
+
+  recoveryRestore(key: string): Promise<RecoveredDoc> {
+    return call<RecoveredDoc>('recovery_restore', { key });
+  }
+
+  recoveryDiscard(key: string): Promise<void> {
+    return call<void>('recovery_discard', { key });
+  }
+
+  recoveryAutoAnswer(): Promise<string | null> {
+    return call<string | null>('recovery_auto_answer');
+  }
+
+  onRecoveryStatus(fn: (s: RecoveryStatus) => void): Promise<() => void> {
+    return listen<RecoveryStatus>('recovery-status', (e) => fn(e.payload));
   }
 }

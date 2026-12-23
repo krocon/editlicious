@@ -446,6 +446,16 @@ export const FS_ERRORS = [
     "path": "/tmp/a.txt"
   },
   {
+    "code": "recovery_damaged",
+    "message": "details for the log",
+    "path": "/tmp/a.txt"
+  },
+  {
+    "code": "recovery_base_changed",
+    "message": "details for the log",
+    "path": "/tmp/a.txt"
+  },
+  {
     "code": "io",
     "message": "no path",
     "path": null

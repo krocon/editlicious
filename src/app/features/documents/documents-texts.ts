@@ -55,6 +55,27 @@ const EN = {
   pickEncodingPlaceholder: 'Type to filter encodings',
   nulBytes: (name: string) =>
     `“${name}” contains NUL bytes – they are shown as ␀ and stay in the file.`,
+  recoverTitle: 'Unsaved changes found',
+  recoverFile: (name: string, when: string) =>
+    `editlicious did not end cleanly. “${name}” had unsaved changes (kept ${when}). Restore them? The file itself is not touched until you save.`,
+  recoverUntitled: (when: string) =>
+    `editlicious did not end cleanly. An unnamed document was never saved (kept ${when}). Restore it?`,
+  recoverDetached: (name: string, when: string) =>
+    `editlicious did not end cleanly. “${name}” had unsaved changes (kept ${when}), but the file was changed since. Restore your text as a new, unnamed document?`,
+  recoverBaseChanged: (name: string, when: string) =>
+    `editlicious did not end cleanly. “${name}” had unsaved changes (kept ${when}), but the file was changed since – they cannot be applied to it any more.`,
+  recoverDamaged: (when: string) =>
+    `editlicious did not end cleanly. A backup of unsaved changes (${when}) cannot be read.`,
+  recoverRestore: 'Restore',
+  recoverDiscard: 'Discard',
+  recoverLater: 'Later',
+  recovered: (name: string) => `“${name}” restored – not saved yet.`,
+  recoveredIncomplete: (name: string) =>
+    `“${name}” restored, but the end of the backup was damaged: the last changes are missing.`,
+  recoverFailed: (name: string, why: string) => `“${name}” could not be restored: ${why}`,
+  backupFailed: (name: string) =>
+    `The unsaved changes of “${name}” cannot be backed up for the case of a crash (disk full?). Your work goes on – save it.`,
+  backupResumed: (name: string) => `The unsaved changes of “${name}” are backed up again.`,
   openPathTitle: 'Open path',
   openPathPlaceholder: 'e.g. ~/Documents/notes.txt',
   openPathHint: 'Tab completes · ↑/↓ choose · Enter opens',
@@ -118,6 +139,29 @@ export const DOC_TEXTS = translatable('documents', EN, {
     pickEncodingPlaceholder: 'Tippen, um Kodierungen zu filtern',
     nulBytes: (name: string) =>
       `„${name}“ enthält NUL-Bytes – sie werden als ␀ gezeigt und bleiben in der Datei.`,
+    recoverTitle: 'Ungespeicherte Änderungen gefunden',
+    recoverFile: (name: string, when: string) =>
+      `editlicious wurde nicht sauber beendet. „${name}“ hatte ungespeicherte Änderungen (gesichert ${when}). Wiederherstellen? Die Datei selbst bleibt unberührt, bis du speicherst.`,
+    recoverUntitled: (when: string) =>
+      `editlicious wurde nicht sauber beendet. Ein unbenanntes Dokument war nie gespeichert (gesichert ${when}). Wiederherstellen?`,
+    recoverDetached: (name: string, when: string) =>
+      `editlicious wurde nicht sauber beendet. „${name}“ hatte ungespeicherte Änderungen (gesichert ${when}), aber die Datei wurde seitdem geändert. Deinen Text als neues, unbenanntes Dokument wiederherstellen?`,
+    recoverBaseChanged: (name: string, when: string) =>
+      `editlicious wurde nicht sauber beendet. „${name}“ hatte ungespeicherte Änderungen (gesichert ${when}), aber die Datei wurde seitdem geändert – sie lassen sich nicht mehr anwenden.`,
+    recoverDamaged: (when: string) =>
+      `editlicious wurde nicht sauber beendet. Eine Sicherung ungespeicherter Änderungen (${when}) lässt sich nicht lesen.`,
+    recoverRestore: 'Wiederherstellen',
+    recoverDiscard: 'Verwerfen',
+    recoverLater: 'Später',
+    recovered: (name: string) => `„${name}“ wiederhergestellt – noch nicht gespeichert.`,
+    recoveredIncomplete: (name: string) =>
+      `„${name}“ wiederhergestellt, aber das Ende der Sicherung war beschädigt: die letzten Änderungen fehlen.`,
+    recoverFailed: (name: string, why: string) =>
+      `„${name}“ konnte nicht wiederhergestellt werden: ${why}`,
+    backupFailed: (name: string) =>
+      `Die ungespeicherten Änderungen an „${name}“ lassen sich nicht für den Fall eines Absturzes sichern (Datenträger voll?). Die Arbeit geht weiter – speichere sie.`,
+    backupResumed: (name: string) =>
+      `Die ungespeicherten Änderungen an „${name}“ werden wieder gesichert.`,
     openPathTitle: 'Pfad öffnen',
     openPathPlaceholder: 'z. B. ~/Dokumente/notizen.txt',
     openPathHint: 'Tab ergänzt · ↑/↓ wählen · Enter öffnet',
@@ -180,6 +224,28 @@ export const DOC_TEXTS = translatable('documents', EN, {
     pickEncodingPlaceholder: 'Tapez pour filtrer les encodages',
     nulBytes: (name: string) =>
       `« ${name} » contient des octets NUL – ils sont affichés comme ␀ et restent dans le fichier.`,
+    recoverTitle: 'Modifications non enregistrées trouvées',
+    recoverFile: (name: string, when: string) =>
+      `editlicious ne s’est pas terminé proprement. « ${name} » contenait des modifications non enregistrées (conservées le ${when}). Les restaurer ? Le fichier lui-même n’est pas touché tant que vous n’enregistrez pas.`,
+    recoverUntitled: (when: string) =>
+      `editlicious ne s’est pas terminé proprement. Un document sans nom n’a jamais été enregistré (conservé le ${when}). Le restaurer ?`,
+    recoverDetached: (name: string, when: string) =>
+      `editlicious ne s’est pas terminé proprement. « ${name} » contenait des modifications non enregistrées (conservées le ${when}), mais le fichier a été modifié depuis. Restaurer votre texte dans un nouveau document sans nom ?`,
+    recoverBaseChanged: (name: string, when: string) =>
+      `editlicious ne s’est pas terminé proprement. « ${name} » contenait des modifications non enregistrées (conservées le ${when}), mais le fichier a été modifié depuis – elles ne peuvent plus lui être appliquées.`,
+    recoverDamaged: (when: string) =>
+      `editlicious ne s’est pas terminé proprement. Une sauvegarde de modifications non enregistrées (${when}) est illisible.`,
+    recoverRestore: 'Restaurer',
+    recoverDiscard: 'Abandonner',
+    recoverLater: 'Plus tard',
+    recovered: (name: string) => `« ${name} » restauré – pas encore enregistré.`,
+    recoveredIncomplete: (name: string) =>
+      `« ${name} » restauré, mais la fin de la sauvegarde était endommagée : les dernières modifications manquent.`,
+    recoverFailed: (name: string, why: string) => `Impossible de restaurer « ${name} » : ${why}`,
+    backupFailed: (name: string) =>
+      `Les modifications non enregistrées de « ${name} » ne peuvent pas être sauvegardées en cas de plantage (disque plein ?). Le travail continue – enregistrez-le.`,
+    backupResumed: (name: string) =>
+      `Les modifications non enregistrées de « ${name} » sont de nouveau sauvegardées.`,
     openPathTitle: 'Ouvrir un chemin',
     openPathPlaceholder: 'p. ex. ~/Documents/notes.txt',
     openPathHint: 'Tab complète · ↑/↓ choisit · Entrée ouvre',
@@ -241,6 +307,27 @@ export const DOC_TEXTS = translatable('documents', EN, {
     pickEncodingPlaceholder: 'Escribe para filtrar codificaciones',
     nulBytes: (name: string) =>
       `«${name}» contiene bytes NUL: se muestran como ␀ y permanecen en el archivo.`,
+    recoverTitle: 'Se encontraron cambios sin guardar',
+    recoverFile: (name: string, when: string) =>
+      `editlicious no terminó correctamente. «${name}» tenía cambios sin guardar (conservados el ${when}). ¿Restaurarlos? El archivo no se toca hasta que guardes.`,
+    recoverUntitled: (when: string) =>
+      `editlicious no terminó correctamente. Un documento sin nombre nunca se guardó (conservado el ${when}). ¿Restaurarlo?`,
+    recoverDetached: (name: string, when: string) =>
+      `editlicious no terminó correctamente. «${name}» tenía cambios sin guardar (conservados el ${when}), pero el archivo cambió desde entonces. ¿Restaurar tu texto como un documento nuevo sin nombre?`,
+    recoverBaseChanged: (name: string, when: string) =>
+      `editlicious no terminó correctamente. «${name}» tenía cambios sin guardar (conservados el ${when}), pero el archivo cambió desde entonces: ya no se le pueden aplicar.`,
+    recoverDamaged: (when: string) =>
+      `editlicious no terminó correctamente. No se puede leer una copia de cambios sin guardar (${when}).`,
+    recoverRestore: 'Restaurar',
+    recoverDiscard: 'Descartar',
+    recoverLater: 'Más tarde',
+    recovered: (name: string) => `«${name}» restaurado: aún sin guardar.`,
+    recoveredIncomplete: (name: string) =>
+      `«${name}» restaurado, pero el final de la copia estaba dañado: faltan los últimos cambios.`,
+    recoverFailed: (name: string, why: string) => `No se pudo restaurar «${name}»: ${why}`,
+    backupFailed: (name: string) =>
+      `Los cambios sin guardar de «${name}» no se pueden conservar por si la aplicación falla (¿disco lleno?). El trabajo continúa: guárdalo.`,
+    backupResumed: (name: string) => `Los cambios sin guardar de «${name}» vuelven a conservarse.`,
     openPathTitle: 'Abrir ruta',
     openPathPlaceholder: 'p. ej., ~/Documentos/notas.txt',
     openPathHint: 'Tab completa · ↑/↓ elige · Intro abre',
@@ -302,6 +389,27 @@ export const DOC_TEXTS = translatable('documents', EN, {
     pickEncodingPlaceholder: 'Wpisz, aby filtrować kodowania',
     nulBytes: (name: string) =>
       `„${name}” zawiera bajty NUL – są pokazywane jako ␀ i pozostają w pliku.`,
+    recoverTitle: 'Znaleziono niezapisane zmiany',
+    recoverFile: (name: string, when: string) =>
+      `editlicious nie zakończył się poprawnie. „${name}” zawierał niezapisane zmiany (zachowane ${when}). Przywrócić je? Sam plik pozostaje nietknięty, dopóki nie zapiszesz.`,
+    recoverUntitled: (when: string) =>
+      `editlicious nie zakończył się poprawnie. Dokument bez nazwy nigdy nie został zapisany (zachowany ${when}). Przywrócić go?`,
+    recoverDetached: (name: string, when: string) =>
+      `editlicious nie zakończył się poprawnie. „${name}” zawierał niezapisane zmiany (zachowane ${when}), ale plik został od tego czasu zmieniony. Przywrócić twój tekst jako nowy dokument bez nazwy?`,
+    recoverBaseChanged: (name: string, when: string) =>
+      `editlicious nie zakończył się poprawnie. „${name}” zawierał niezapisane zmiany (zachowane ${when}), ale plik został od tego czasu zmieniony – nie da się ich już do niego zastosować.`,
+    recoverDamaged: (when: string) =>
+      `editlicious nie zakończył się poprawnie. Nie można odczytać kopii niezapisanych zmian (${when}).`,
+    recoverRestore: 'Przywróć',
+    recoverDiscard: 'Odrzuć',
+    recoverLater: 'Później',
+    recovered: (name: string) => `Przywrócono „${name}” – jeszcze nie zapisano.`,
+    recoveredIncomplete: (name: string) =>
+      `Przywrócono „${name}”, ale koniec kopii był uszkodzony: brakuje ostatnich zmian.`,
+    recoverFailed: (name: string, why: string) => `Nie udało się przywrócić „${name}”: ${why}`,
+    backupFailed: (name: string) =>
+      `Niezapisanych zmian w „${name}” nie da się zachować na wypadek awarii (pełny dysk?). Praca trwa dalej – zapisz ją.`,
+    backupResumed: (name: string) => `Niezapisane zmiany w „${name}” są znów zachowywane.`,
     openPathTitle: 'Otwórz ścieżkę',
     openPathPlaceholder: 'np. ~/Dokumenty/notatki.txt',
     openPathHint: 'Tab uzupełnia · ↑/↓ wybiera · Enter otwiera',
@@ -363,6 +471,28 @@ export const DOC_TEXTS = translatable('documents', EN, {
     pickEncodingPlaceholder: 'Введите для фильтрации кодировок',
     nulBytes: (name: string) =>
       `«${name}» содержит байты NUL – они показаны как ␀ и остаются в файле.`,
+    recoverTitle: 'Найдены несохранённые изменения',
+    recoverFile: (name: string, when: string) =>
+      `editlicious завершился некорректно. В «${name}» были несохранённые изменения (сохранены ${when}). Восстановить их? Сам файл не изменится, пока вы не сохраните.`,
+    recoverUntitled: (when: string) =>
+      `editlicious завершился некорректно. Документ без имени так и не был сохранён (копия от ${when}). Восстановить его?`,
+    recoverDetached: (name: string, when: string) =>
+      `editlicious завершился некорректно. В «${name}» были несохранённые изменения (сохранены ${when}), но файл с тех пор изменился. Восстановить ваш текст как новый документ без имени?`,
+    recoverBaseChanged: (name: string, when: string) =>
+      `editlicious завершился некорректно. В «${name}» были несохранённые изменения (сохранены ${when}), но файл с тех пор изменился – применить их к нему уже нельзя.`,
+    recoverDamaged: (when: string) =>
+      `editlicious завершился некорректно. Копию несохранённых изменений (${when}) не удаётся прочитать.`,
+    recoverRestore: 'Восстановить',
+    recoverDiscard: 'Отбросить',
+    recoverLater: 'Позже',
+    recovered: (name: string) => `«${name}» восстановлен – ещё не сохранён.`,
+    recoveredIncomplete: (name: string) =>
+      `«${name}» восстановлен, но конец копии был повреждён: последних изменений нет.`,
+    recoverFailed: (name: string, why: string) => `Не удалось восстановить «${name}»: ${why}`,
+    backupFailed: (name: string) =>
+      `Несохранённые изменения в «${name}» не удаётся сохранить на случай сбоя (диск заполнен?). Работа продолжается – сохраните её.`,
+    backupResumed: (name: string) =>
+      `Несохранённые изменения в «${name}» снова сохраняются на случай сбоя.`,
     openPathTitle: 'Открыть путь',
     openPathPlaceholder: 'напр. ~/Документы/заметки.txt',
     openPathHint: 'Tab дополняет · ↑/↓ выбор · Enter открывает',

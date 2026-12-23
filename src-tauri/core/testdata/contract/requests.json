@@ -903,7 +903,8 @@
     "mathDecimals": 3,
     "decimalSeparator": "comma",
     "wordSuggest": true,
-    "keywordSuggest": false
+    "keywordSuggest": false,
+    "crashRecovery": false
   },
   "session": {
     "version": 1,

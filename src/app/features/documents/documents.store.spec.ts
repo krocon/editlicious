@@ -3,6 +3,7 @@ import { FakeSettingsApi } from '../../../testing/fake-settings-api';
 import { TestBed } from '@angular/core/testing';
 import { EditorApi } from '../../core/editor/editor-api';
 import { WorkspaceApi } from '../../core/workspace/workspace-api';
+import { RecoveryItem } from '../../core/workspace/workspace.models';
 import { AskService } from '../../shared/ask/ask.service';
 import { PickService } from '../../shared/pick/pick.service';
 import { docInfo, FakeEditorApi, textFrame } from '../../../testing/fake-editor-api';
@@ -24,8 +25,11 @@ function setup() {
   const ask = TestBed.inject(AskService);
   const answers: string[] = [];
   const asked: string[] = [];
+  /** The buttons of every question, for the tests that look at them. */
+  const buttons: string[][] = [];
   vi.spyOn(ask, 'ask').mockImplementation((q) => {
     asked.push(q.title);
+    buttons.push(q.buttons.map((x) => x.id));
     return Promise.resolve(answers.shift() ?? q.cancel);
   });
   // the encoding picker answers with `picks` (nothing left = cancelled)
@@ -35,7 +39,7 @@ function setup() {
     picked.push(r.options.map((o) => o.id));
     return Promise.resolve(picks.shift() ?? null);
   });
-  return { api, ws, store, answers, asked, picks, picked };
+  return { api, ws, store, answers, asked, buttons, picks, picked };
 }
 
 /** Dirty in the store (last frame) and in the engine (what `info` answers). */
@@ -275,6 +279,124 @@ describe('DocumentsStore', () => {
     store.onFrame(textFrame(['≒'], { info }));
     expect(await store.save()).toBe(true);
     expect(asked.length).toBe(2);
+  });
+
+  describe('recovery after a crash (design 036)', () => {
+    const item = (over: Partial<RecoveryItem>): RecoveryItem => ({
+      key: 'k.edj',
+      path: '/r/notes.txt',
+      name: 'notes.txt',
+      savedMs: 1_766_500_000_000,
+      state: 'ready',
+      ...over,
+    });
+
+    it('offers what a run that died left behind: restore, discard, later', async () => {
+      const { store, ws, api, answers, asked, buttons } = setup();
+      ws.orphans = [
+        item({ key: 'a.edj' }),
+        item({ key: 'b.edj', path: null, name: '' }),
+        item({ key: 'c.edj', path: '/r/other.txt', name: 'other.txt' }),
+      ];
+      // the session knows the restored file too: it is not opened a second time
+      ws.session = {
+        ...ws.session,
+        files: [
+          { path: '/r/notes.txt', line: 0, ch: 0, top: 0 },
+          { path: '/r/plain.txt', line: 0, ch: 0, top: 0 },
+        ],
+      };
+      // what the engine knows about the restored document (the fake hands out ids from 900)
+      const restored = docInfo({ id: 900, path: '/r/notes.txt', name: 'notes.txt', dirty: true });
+      api.infos.set(900, restored);
+      answers.push('restore', 'discard', 'later');
+      await store.start();
+      expect(asked.slice(0, 3)).toEqual(Array(3).fill('Unsaved changes found'));
+      expect(buttons[0]).toEqual(['later', 'discard', 'restore']);
+      expect(ws.restored).toEqual(['a.edj']);
+      expect(ws.discarded).toEqual(['b.edj']);
+      expect(ws.orphans.map((o) => o.key)).toEqual(['c.edj']);
+      const paths = store.docs().map((d) => d.info.path);
+      expect(paths).toEqual(['/r/notes.txt', '/r/plain.txt']);
+      expect(api.opened).toEqual(['/r/plain.txt']);
+      const back = store.docs()[0];
+      expect(back.info.dirty).toBe(true);
+      expect(store.recent()).toContain('/r/notes.txt');
+      // journalling follows the setting, from the start
+      expect(ws.recoveryEnabled).toEqual([true]);
+    });
+
+    it('brings a document whose file changed back unnamed, and says what cannot be restored', async () => {
+      const { store, ws, answers, buttons } = setup();
+      ws.orphans = [
+        item({ key: 'd.edj', state: 'detached' }),
+        item({ key: 'e.edj', state: 'baseChanged' }),
+        item({ key: 'f.edj', state: 'damaged', path: null, name: '' }),
+      ];
+      // "restore" is not offered where nothing can be restored – and not obeyed either
+      answers.push('restore', 'restore', 'discard');
+      await store.start();
+      expect(buttons.slice(0, 3)).toEqual([
+        ['later', 'discard', 'restore'],
+        ['later', 'discard'],
+        ['later', 'discard'],
+      ]);
+      expect(ws.restored).toEqual(['d.edj']);
+      expect(ws.discarded).toEqual(['f.edj']);
+      expect(ws.orphans.map((o) => o.key)).toEqual(['e.edj']);
+      const back = store.docs().find((d) => d.info.dirty)!;
+      expect(back.info.path).toBeNull();
+    });
+
+    it('says when the end of a backup was damaged or restoring failed', async () => {
+      const { store, ws, answers } = setup();
+      ws.orphans = [item({ key: 'a.edj' })];
+      ws.restoredAs['a.edj'] = { complete: false };
+      answers.push('restore');
+      await store.start();
+      expect(store.message()).toContain('the last changes are missing');
+
+      ws.orphans = [item({ key: 'g.edj' })];
+      ws.restoreError = { code: 'recovery_base_changed', message: 'changed', path: '/r/notes.txt' };
+      answers.push('restore');
+      await store.recover();
+      expect(store.message()).toContain('could not be restored');
+      expect(store.message()).toContain('changed since the backup');
+    });
+
+    it('follows the setting, writes on blur and reports a backup that fails', async () => {
+      const { store, ws } = setup();
+      const settings = TestBed.inject(SettingsStore);
+      settings.update({ crashRecovery: false });
+      ws.orphans = [item({ key: 'a.edj' })];
+      await store.start();
+      // switched off: nothing is written – what an earlier crash left is offered all the same
+      expect(ws.recoveryEnabled).toEqual([false]);
+      expect(ws.orphans.length).toBe(1);
+      store.onWindowBlur();
+      expect(ws.recoveryFlushes).toBe(0);
+      settings.update({ crashRecovery: true });
+      TestBed.tick();
+      expect(ws.recoveryEnabled).toEqual([false, true]);
+      store.onWindowBlur();
+      expect(ws.recoveryFlushes).toBe(1);
+
+      await store.openPaths(['/a/big.log']);
+      const id = store.activeId()!;
+      ws.recoveryStatus?.({ kind: 'failed', id });
+      expect(store.message()).toContain('cannot be backed up');
+      ws.recoveryStatus?.({ kind: 'resumed', id });
+      expect(store.message()).toContain('backed up again');
+    });
+
+    it('answers without asking in an end-to-end run', async () => {
+      const { store, ws, asked } = setup();
+      ws.orphans = [item({ key: 'a.edj' }), item({ key: 'b.edj', path: null, name: '' })];
+      ws.autoAnswer = 'restore';
+      await store.start();
+      expect(asked).toEqual([]);
+      expect(ws.restored).toEqual(['a.edj', 'b.edj']);
+    });
   });
 
   describe('files that do not look like text (design 032)', () => {

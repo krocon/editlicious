@@ -2,12 +2,15 @@
 //! it, edits with undo/redo, load and save. Pure Rust without Tauri – the commands are thin.
 
 pub mod history;
+pub mod journal;
 pub mod load;
 pub mod meta;
 pub mod model;
 pub mod registry;
 pub mod save;
 
+#[cfg(test)]
+mod journal_tests;
 #[cfg(test)]
 mod load_tests;
 #[cfg(test)]
@@ -64,6 +67,9 @@ pub struct Document {
     /// What changed since [`Document::take_edits`] – kept only while someone follows positions
     /// through edits (snippet placeholders, markers from outside; design 030 E2).
     edits: Option<Vec<EditBatch>>,
+    /// What was done to the text since [`Document::take_journal`] – kept only while recovery
+    /// after a crash is on (design 036).
+    journal: Option<journal::Pending>,
 }
 
 /// One change of the text for those who keep positions (design 030 E2).
@@ -97,6 +103,7 @@ impl Document {
             history: History::default(),
             changed_from: None,
             edits: None,
+            journal: None,
         }
     }
 
@@ -160,6 +167,86 @@ impl Document {
 
     pub fn dirty(&self) -> bool {
         self.state != self.saved_state
+    }
+
+    // ------------------------------------------------------------ recovery (design 036)
+
+    /// Keep (or stop keeping) what is done to the text for the recovery journal.
+    pub fn journal(&mut self, on: bool) {
+        if on {
+            self.journal.get_or_insert_with(Default::default);
+        } else {
+            self.journal = None;
+        }
+    }
+
+    pub fn journaling(&self) -> bool {
+        self.journal.is_some()
+    }
+
+    /// The records since the last call (empty when not journalling); journalling goes on.
+    pub fn take_journal(&mut self) -> journal::Pending {
+        self.journal
+            .as_mut()
+            .map(std::mem::take)
+            .unwrap_or_default()
+    }
+
+    /// Applies one record of a journal; `false` when it does not fit this text (the journal
+    /// is damaged from here on) – the text is then left as it was.
+    pub fn replay(&mut self, record: &journal::Record) -> bool {
+        match record {
+            journal::Record::Changes(changes) => {
+                let len = self.rope.len_chars();
+                let mut end = 0;
+                for (i, c) in changes.iter().enumerate() {
+                    if c.0 > c.1 || c.1 > len || (i > 0 && c.0 < end) {
+                        return false;
+                    }
+                    end = c.1;
+                }
+                let raw: Vec<RawChange> = changes
+                    .iter()
+                    .map(|c| RawChange {
+                        from: c.0,
+                        to: c.1,
+                        text: c.2.clone(),
+                    })
+                    .collect();
+                self.apply_raw(&raw);
+            }
+            journal::Record::AllBreaks(le) => {
+                let le = *le;
+                self.rewrite_breaks(|_| le);
+                self.line_ending = le;
+                self.mixed_line_endings = false;
+            }
+            journal::Record::BreakKinds(kinds, line_ending, mixed) => {
+                if kinds.len() != self.break_kinds().len() || kinds.iter().any(|&k| k > 2) {
+                    return false;
+                }
+                self.rewrite_breaks(|i| code_break(kinds[i]));
+                self.line_ending = *line_ending;
+                self.mixed_line_endings = *mixed;
+            }
+        }
+        true
+    }
+
+    /// The text of a recovered document (a snapshot from a journal) – see
+    /// [`Document::mark_restored`].
+    pub fn restore_text(&mut self, rope: Rope) {
+        self.rope = rope;
+        self.revision += 1;
+        self.changed_from = Some(0);
+    }
+
+    /// After recovery: the text is not what is on disk ("dirty") and there is nothing to undo.
+    pub fn mark_restored(&mut self) {
+        self.history = History::default();
+        self.state = self.next_state;
+        self.next_state += 1;
+        self.revision += 1;
     }
 
     pub fn name(&self) -> String {
@@ -430,6 +517,8 @@ impl Document {
         let mixed_before = self.mixed_line_endings;
         self.line_ending = le;
         self.mixed_line_endings = false;
+        // also when no break changes: the line ending of new lines did
+        self.journal_breaks(journal::Record::AllBreaks(le));
         if before.iter().all(|&k| k == target) {
             return sels;
         }
@@ -455,6 +544,12 @@ impl Document {
             group: None,
         });
         sels
+    }
+
+    fn journal_breaks(&mut self, record: journal::Record) {
+        if let Some(j) = self.journal.as_mut() {
+            j.push(16, || record);
+        }
     }
 
     /// Kind of every line break (0 = LF, 1 = CRLF, 2 = CR) in one pass over the chunks.
@@ -607,6 +702,17 @@ impl Document {
                     .collect(),
             ));
         }
+        if let Some(j) = self.journal.as_mut() {
+            let size = changes.iter().map(|c| c.text.len() + 24).sum::<usize>();
+            j.push(size, || {
+                journal::Record::Changes(
+                    changes
+                        .iter()
+                        .map(|c| (c.from, c.to, c.text.clone()))
+                        .collect(),
+                )
+            });
+        }
         let mut inverse = Vec::with_capacity(changes.len());
         let mut delta: isize = 0;
         for c in changes {
@@ -668,6 +774,15 @@ impl Document {
                 self.revert(c);
             }
         } else if let Some(br) = &step.breaks {
+            if let Some(j) = self.journal.as_mut() {
+                j.push(br.before.len() * 2, || {
+                    journal::Record::BreakKinds(
+                        br.before.clone(),
+                        br.line_ending_before,
+                        br.mixed_before,
+                    )
+                });
+            }
             self.rewrite_breaks(|i| code_break(br.before.get(i).copied().unwrap_or(0)));
             self.line_ending = br.line_ending_before;
             self.mixed_line_endings = br.mixed_before;
@@ -686,6 +801,7 @@ impl Document {
             }
         } else if let Some(br) = &step.breaks {
             let le = br.after;
+            self.journal_breaks(journal::Record::AllBreaks(le));
             self.rewrite_breaks(|_| le);
             self.line_ending = le;
             self.mixed_line_endings = false;

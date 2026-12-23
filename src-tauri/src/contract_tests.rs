@@ -9,6 +9,7 @@ use crate::mcp::payload;
 use crate::model::AppInfo;
 use crate::path_input::{PathCompletion, PathEntry};
 use crate::playback::{PlaybackCheck, PlaybackEvent, RecordingInfo, Source};
+use crate::recovery::{RecoveredDoc, RecoveryItem, RecoveryStatus};
 use crate::session_file::{SessionEntry, SessionFile};
 use crate::settings::Settings;
 use ed_core::contract::{Sample, check_file, check_requests, render};
@@ -47,6 +48,7 @@ fn settings() -> Settings {
         decimal_separator: "comma".into(),
         word_suggest: true,
         keyword_suggest: false,
+        crash_recovery: false,
     }
 }
 
@@ -207,6 +209,37 @@ fn contract_examples_of_the_app_are_up_to_date() {
             },
         ),
         Sample::new("MCP_EVENTS", "McpEvent[]", mcp),
+        Sample::new(
+            "RECOVERY_ITEMS",
+            "RecoveryItem[]",
+            ["ready", "detached", "baseChanged", "damaged"]
+                .into_iter()
+                .map(|state| RecoveryItem {
+                    key: "4711-1766500000000-0~3~2.edj".into(),
+                    path: (state != "damaged").then(|| "/home/me/notes.txt".to_owned()),
+                    name: "notes.txt".into(),
+                    saved_ms: 1_766_500_000_000,
+                    state,
+                })
+                .collect::<Vec<_>>(),
+        ),
+        Sample::new(
+            "RECOVERED_DOC",
+            "RecoveredDoc",
+            RecoveredDoc {
+                info: info.clone(),
+                complete: true,
+                detached: true,
+            },
+        ),
+        Sample::new(
+            "RECOVERY_STATUS",
+            "RecoveryStatus[]",
+            vec![
+                RecoveryStatus::Failed { id: 7 },
+                RecoveryStatus::Resumed { id: 7 },
+            ],
+        ),
     ];
     let ts = render(
         "the contract tests of the app (src-tauri/src/contract_tests.rs)",
@@ -228,7 +261,13 @@ fn contract_examples_of_the_app_are_up_to_date() {
             ),
             (
                 "../../app/core/workspace/workspace.models",
-                &["PathCompletion", "SessionFile"],
+                &[
+                    "PathCompletion",
+                    "RecoveredDoc",
+                    "RecoveryItem",
+                    "RecoveryStatus",
+                    "SessionFile",
+                ],
             ),
         ],
         &samples,

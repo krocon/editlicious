@@ -105,7 +105,7 @@ jobs:
           workspaces: src-tauri
       # a failure prints the seed and the command that runs that one case again
       - name: Random tests, many cases
-        run: cargo test --manifest-path src-tauri/Cargo.toml -p ed-core --release --locked -- --ignored --nocapture random_many
+        run: cargo test --manifest-path src-tauri/Cargo.toml -p ed-core --release --locked -- --ignored --nocapture random_many random_journals_many
       - name: Measuring run (100 MB) with limits
         env:
           ED_MEASURE_MB: 100

@@ -218,6 +218,7 @@ export const SETTINGS: Settings = {
   decimalSeparator: 'comma',
   wordSuggest: true,
   keywordSuggest: false,
+  crashRecovery: false,
 };
 
 export const SESSION: SessionFile = {

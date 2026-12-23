@@ -120,7 +120,7 @@ import { McpStore } from './features/mcp/mcp.store';
   `,
   styleUrl: './app.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(window:focus)': 'onWindowFocus()' },
+  host: { '(window:focus)': 'onWindowFocus()', '(window:blur)': 'onWindowBlur()' },
 })
 export class App {
   protected readonly dialogs = inject(DialogService);
@@ -318,5 +318,10 @@ export class App {
 
   protected onWindowFocus(): void {
     if (this.desktop) void this.store.checkDisk();
+  }
+
+  /** Away from the window: what is unsaved goes to the recovery journal now (design 036). */
+  protected onWindowBlur(): void {
+    if (this.desktop) this.store.onWindowBlur();
   }
 }

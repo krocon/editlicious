@@ -35,6 +35,9 @@ export type FsErrorCode =
   | 'read_only'
   /** Writing in place broke off; `path` is the complete copy beside the file (design 033 E4). */
   | 'write_interrupted'
+  /** A recovery journal that cannot be read, or whose file changed since (design 036). */
+  | 'recovery_damaged'
+  | 'recovery_base_changed'
   /** Frontend only: no Tauri backend (e.g. `pnpm start` in a browser). */
   | 'backend_unavailable'
   /** Frontend only: something that is no `FsError` was thrown. */
@@ -75,6 +78,8 @@ const KNOWN: readonly FsErrorCode[] = [
   'ffmpeg_missing',
   'read_only',
   'write_interrupted',
+  'recovery_damaged',
+  'recovery_base_changed',
   'backend_unavailable',
   'unknown',
 ];
@@ -123,6 +128,9 @@ const EN: Record<FsErrorCode, string> = {
   ffmpeg_missing: 'ffmpeg was not found – install it or set its path in the settings.',
   read_only: 'The text is read-only.',
   write_interrupted: 'Writing broke off – the file is incomplete.',
+  recovery_damaged: 'The backup of the unsaved changes cannot be read.',
+  recovery_base_changed:
+    'The file changed since the backup was made – the unsaved changes cannot be applied to it.',
   backend_unavailable: 'The desktop backend is not available (running in a browser?).',
   unknown: 'Something went wrong.',
 };
@@ -158,6 +166,9 @@ const TEXTS = translatable('fsErrors', EN, {
       'ffmpeg wurde nicht gefunden – bitte installieren oder den Pfad in den Einstellungen angeben.',
     read_only: 'Der Text ist schreibgeschützt.',
     write_interrupted: 'Das Schreiben brach ab – die Datei ist unvollständig.',
+    recovery_damaged: 'Die Sicherung der ungespeicherten Änderungen lässt sich nicht lesen.',
+    recovery_base_changed:
+      'Die Datei hat sich seit der Sicherung geändert – die ungespeicherten Änderungen lassen sich nicht anwenden.',
     backend_unavailable: 'Das Desktop-Backend ist nicht verfügbar (läuft im Browser?).',
     unknown: 'Etwas ist schiefgegangen.',
   },
@@ -191,6 +202,9 @@ const TEXTS = translatable('fsErrors', EN, {
       'ffmpeg est introuvable – installez-le ou indiquez son chemin dans les paramètres.',
     read_only: 'Le texte est en lecture seule.',
     write_interrupted: 'L’écriture a été interrompue – le fichier est incomplet.',
+    recovery_damaged: 'La sauvegarde des modifications non enregistrées est illisible.',
+    recovery_base_changed:
+      'Le fichier a changé depuis la sauvegarde – les modifications non enregistrées ne peuvent pas lui être appliquées.',
     backend_unavailable:
       'Le backend de bureau n’est pas disponible (exécuté dans un navigateur ?).',
     unknown: 'Une erreur est survenue.',
@@ -224,6 +238,9 @@ const TEXTS = translatable('fsErrors', EN, {
     ffmpeg_missing: 'No se encontró ffmpeg – instálalo o indica su ruta en los ajustes.',
     read_only: 'El texto es de solo lectura.',
     write_interrupted: 'La escritura se interrumpió: el archivo está incompleto.',
+    recovery_damaged: 'No se puede leer la copia de los cambios sin guardar.',
+    recovery_base_changed:
+      'El archivo cambió desde que se hizo la copia: los cambios sin guardar no se le pueden aplicar.',
     backend_unavailable:
       'El backend de escritorio no está disponible (¿se ejecuta en el navegador?).',
     unknown: 'Algo salió mal.',
@@ -257,6 +274,9 @@ const TEXTS = translatable('fsErrors', EN, {
     ffmpeg_missing: 'Nie znaleziono ffmpeg – zainstaluj go lub wskaż ścieżkę w ustawieniach.',
     read_only: 'Tekst jest tylko do odczytu.',
     write_interrupted: 'Zapis został przerwany – plik jest niekompletny.',
+    recovery_damaged: 'Nie można odczytać kopii niezapisanych zmian.',
+    recovery_base_changed:
+      'Plik zmienił się od czasu utworzenia kopii – niezapisanych zmian nie da się do niego zastosować.',
     backend_unavailable:
       'Backend aplikacji desktopowej jest niedostępny (uruchomiono w przeglądarce?).',
     unknown: 'Coś poszło nie tak.',
@@ -290,6 +310,9 @@ const TEXTS = translatable('fsErrors', EN, {
     ffmpeg_missing: 'ffmpeg не найден — установите его или укажите путь в настройках.',
     read_only: 'Текст доступен только для чтения.',
     write_interrupted: 'Запись прервалась – файл неполон.',
+    recovery_damaged: 'Не удаётся прочитать копию несохранённых изменений.',
+    recovery_base_changed:
+      'Файл изменился с момента создания копии – несохранённые изменения к нему применить нельзя.',
     backend_unavailable: 'Бэкенд настольного приложения недоступен (запущено в браузере?).',
     unknown: 'Что-то пошло не так.',
   },

@@ -84,6 +84,40 @@
 | `playwright` 1.66.1 (dev, Apache-2.0, pinned) | Drives the web component in Chromium, Firefox and WebKit (`scripts/embed-e2e.mjs`) – a worker's origin rules and CSP cannot be tested in jsdom. The pinned version is the key of the browser cache in CI; browsers are downloaded separately | 034 |
 | `@angular/elements` (MIT, same version as Angular) | Exposes the editor component as custom element `<editlicious-editor>` (attributes ↔ inputs, events); only in the `pnpm build:element` bundle, not in the desktop app | 025 |
 
+## Recovery after a crash (036)
+
+Unsaved changes are written to a folder of the app every two seconds and when the window loses the focus; after a
+crash the next start offers them. Setting *Keep unsaved changes for the case of a crash* (on by default).
+
+- **Where:** `recovery/` in the app's data folder (macOS `~/Library/Application Support/io.github.krocon.editlicious/`,
+  Linux `~/.local/share/…`, Windows `%APPDATA%\…`), folder 0700, files 0600. Names are
+  `<instance>~<document>~<generation>.edj` – nothing of the user's paths. Never next to the user's files, never in
+  a log, never over IPC.
+- **What** (`ed-core`, `document/journal.rs`): one file per changed document – a header, optionally the whole text
+  (a snapshot), then records appended as the user works. The text changes in exactly two places
+  (`Document::apply_raw`, `rewrite_breaks`); both write a record (changes in character offsets, or "every line
+  break becomes X" / the kinds of all breaks). Undo and redo are ordinary changes there. Frames carry length and
+  hash: a journal cut off by the crash counts up to its last whole record.
+- **Small and large:** texts up to 1 MiB are written whole at every flush. Larger files are *not copied*: the
+  journal builds on the file itself, identified by size, modification time and a hash over samples (start, end,
+  sixteen blocks between – about 200 KiB read). A change too large to journal (32 MiB between two flushes, 64 MiB
+  per journal) starts a new generation with a snapshot, written in the background from a clone of the rope.
+- **Never in the way of typing** (`src-tauri/src/recovery.rs`): a document is locked only to take its records;
+  files are written after the lock is released. Measured on a 1 GB file: 100 keystrokes 27 ms without and 30 ms with
+  the journal *including* writing it; 4.6 KB of journal per 100 keystrokes; a snapshot of 1 GB takes 2.3 s.
+- **Crash or not:** every running instance holds a lock on `<instance>.lock`; the operating system releases it
+  when the process dies, however it dies. Journals whose instance holds no lock are orphans and are offered –
+  per document *Restore* (open and changed, nothing written to the file; the journal becomes this run's), *Discard*
+  or *Later*. If the file changed since: a snapshot comes back as a new, unnamed document; a journal that builds
+  on the file cannot be applied and says so.
+- **Gone** after saving, closing ("don't save" included), undoing back to the saved state and a clean quit. A
+  write that fails (disk full) is reported once in the status line; work goes on.
+- Not restored: the undo history. Not built: "quit without asking, everything is back at the next start".
+
+Commands: `recovery_configure(enabled)`, `recovery_flush`, `recovery_list`, `recovery_restore(key)`,
+`recovery_discard(key)`, event `recovery-status`; `recovery_auto_answer` answers the offer in end-to-end runs
+(debug builds only).
+
 ## Contract between Rust and TypeScript (035)
 
 The DTOs are written by hand on both sides (`model.rs` ↔ `*.models.ts`) and checked by tests:
