@@ -21,6 +21,12 @@ Kritischer Pfad zum ersten nutzbaren Editor: **001 → 002 → 003 → 004**. Da
 011 (Webseite) und 012 (Release) dürfen jederzeit danach kommen, 013 schließt ab.
 018 (Farbfelder), 019 (Marker/HTML) und 020 (Rechnen, Tooltips, Vorschläge) sind unabhängig. Aufzeichnen/KI/Video: 015 → 016 → 017 (017 braucht 016 nicht).
 
+**032–041** stammen aus der Durchsicht vom 23.12.2026 (13 Punkte: belegte Fehler, Datensicherheit, große Dateien,
+Barrierefreiheit, Tests, Pipeline) und werden **in dieser Reihenfolge** abgearbeitet: 032–034 beheben belegte
+Fehler, 035 schafft die Tests, auf die 036–040 bauen; 037 braucht 036, 038 braucht 037, 041 braucht den CI-Job aus
+034. Was Marc vorbehalten bleibt, steht in den Prompts: auf npm veröffentlichen (034), mit VoiceOver/NVDA prüfen
+(040), Releases und Tags (041).
+
 | Nr. | Prompt | Inhalt | Braucht | Umfang | Status |
 |---|---|---|---|---|---|
 | 000 | [000-arbeitsweise.md](000-arbeitsweise.md) | gemeinsamer Ablauf, Phasen, Regeln | – | – | – |
@@ -55,11 +61,25 @@ Kritischer Pfad zum ersten nutzbaren Editor: **001 → 002 → 003 → 004**. Da
 | 029 | [029-markierungen-von-aussen.md](done/029-markierungen-von-aussen.md) | Web Component: Unterstreichungen, Randmarken und Hinweise von außen, wandern mit dem Text (schema-commander E4) | 026, 027 | M | ✅ 10.11.2026 |
 | 030 | [030-snippets.md](done/030-snippets.md) | Textbausteine mit Platzhaltern und Tab-Stopps (schema-commander E5) | 027 | M | ✅ 10.11.2026 |
 | 031 | [031-scroll-nach-kuerzen-kommentar-umschalten.md](done/031-scroll-nach-kuerzen-kommentar-umschalten.md) | Ansicht folgt, wenn die längste Zeile kürzer wird (kein Verschieben nach `replaceRange`); Aktion „Zeilenkommentar umschalten“ mit dem Zeichen der Sprache (schema-commander 023) | 025, 027 | S–M | ✅ 11.11.2026 |
+| 032 | [032-oeffnen-kodierung.md](032-oeffnen-kodierung.md) | Öffnen: UTF-16 ohne BOM erkennen, Dateien mit NUL-Bytes öffnen statt ablehnen („Trotzdem öffnen“, „Mit Kodierung öffnen …“), Kodierung an der ersten Nicht-UTF-8-Stelle raten statt im ersten MiB, gewählte Kodierung in der Sitzung merken (Durchsicht Punkte 3, 4) | 002, 004, 010 | S–M | offen |
+| 033 | [033-speichern-metadaten.md](033-speichern-metadaten.md) | Speichern: Dateinamen bis 255 Bytes (kurzer Temp-Name), erweiterte Attribute/Finder-Tags, Erstelldatum und Hardlinks bleiben erhalten, Windows über `ReplaceFileW` (Durchsicht Punkte 2, 6) | 002 | M | offen |
+| 034 | [034-web-component-cdn.md](034-web-component-cdn.md) | Web Component: Start von einer fremden Origin (CDN-Beispiel im README scheitert am Worker), Element-Build und Ende-zu-Ende-Test in der CI, Stand von npm sichtbar, „Current release“ und weitere veraltete Doku-Stellen (Durchsicht Punkte 1, 11) | 025 | M | offen |
+| 035 | [035-vertrag-zufallstests.md](035-vertrag-zufallstests.md) | Tests: gemeinsame Beispieldaten für Rust-DTOs und TypeScript-Typen (beide Richtungen), Zufallstests für Bearbeiten/Undo, Laden/Speichern, Suchen; `measure_013` läuft mit jeder Größe (Durchsicht Punkt 12) | 002, 003 | M | offen |
+| 036 | [036-wiederherstellung.md](036-wiederherstellung.md) | Wiederherstellung nach einem Absturz: Journal der Bearbeitungen je geändertem Dokument (auch bei 1 GB), Angebot beim nächsten Start, Einstellung zum Abschalten (Durchsicht Punkt 5) | 002–004, 009, 035 | L | offen |
+| 037 | [037-sitzung-traege.md](037-sitzung-traege.md) | Sitzung wiederherstellen, ohne alles zu laden: Tabs sofort, Inhalt erst beim Aktivieren; Start und Speicher hängen nicht mehr an Zahl und Größe der Dateien (Durchsicht Punkt 7) | 004, 036 | M | offen |
+| 038 | [038-wachsende-dateien.md](038-wachsende-dateien.md) | Wachsende Dateien: nur das angehängte Ende nachladen, „Dem Dateiende folgen“ (schreibgeschützt), Zeilen mit/ohne Treffer in ein neues Dokument – Kern des Log-Modus (Durchsicht Punkt 8) | 004, 006, 010, 025, 037 | M–L | offen |
+| 039 | [039-json-xml-formatieren.md](039-json-xml-formatieren.md) | JSON und XML formatieren und verdichten als Engine-Befehl über den Zeichenstrom – macht Zeilen mit Millionen Zeichen lesbar (Durchsicht Punkt 9) | 003, 005, 007, 035 | M | offen |
+| 040 | [040-screenreader.md](040-screenreader.md) | Text für Screenreader lesbar: Zeile des Cursors im Eingabefeld spiegeln, Ansagen, Rollen; App und Web Component (Durchsicht Punkt 10) | 003, 025, 035 | M | offen |
+| 041 | [041-pipeline-haerten.md](041-pipeline-haerten.md) | Pipeline härten: fremde Actions auf Commits festlegen, kleinste Rechte, Dependabot, `cargo audit`/`pnpm audit` im Wochenlauf, `wasm-opt` für Demo und npm-Paket (Durchsicht Punkt 13) | 014, 034 | S | offen |
 
 ## Folge-Ideen (noch ohne Prompt)
 
 - Mehrere Cursor, Code-Faltung (legacy: Fold Selection / Unfold All), Zen Coding / Emmet.
-- Log-Modus (legacy `Todos.java`): Filter nach Level, Auto-Reload, „nur zeigen/ignorieren“ mit Regex.
+- Log-Modus (legacy `Todos.java`): Filter nach Level, Auto-Reload, „nur zeigen/ignorieren“ mit Regex – der Kern
+  (Ende nachladen, folgen, Zeilen herausziehen) ist Prompt 038.
 - Textvergleich (Diff) zweier Dateien.
 - Hex-Ansicht für Binärdateien.
 - Numerische Integration aus der MathParser-Vorlage (`algo/numerical`), Farbwähler und benannte CSS-Farben für die Farbfelder (018).
+- Aus der Durchsicht vom 23.12.2026, ohne eigenen Prompt: passende Klammer hervorheben und anspringen; Suchen in
+  der Auswahl; die Zeit von der Taste bis zum Bild messen (IPC, JSON, DOM – die Messungen decken bisher nur die
+  Engine ab: ein Frame ist 25–72 KB JSON bei 0,2–0,5 ms Engine-Zeit).

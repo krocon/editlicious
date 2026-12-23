@@ -15,6 +15,8 @@
 
 - Prompt-Liste und Status: `prompts/README.md`; Auftrag: `prompts/000-start.md`; Regeln: `prompts/000-arbeitsweise.md`.
 - 026–030 sind die Erweiterungen der Web Component für Schema Commander (dort `prompts/editlicious/` E1–E5).
+- 032–041 (offen) stammen aus der Durchsicht vom 23.12.2026: belegte Fehler, Datensicherheit, große Dateien,
+  Barrierefreiheit, Tests, Pipeline – in dieser Reihenfolge abarbeiten.
 - Erledigte Prompts samt Design-Dokument liegen in `prompts/done/`; Kürzel wie „002 E4“ in Code und Doku verweisen auf
   Entscheidungen dort.
 - **Arbeitsweise (Marc, 26.10.2026):** Prompts selbständig nacheinander, nach jedem Prompt Commit + Push auf `main`.
