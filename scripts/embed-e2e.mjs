@@ -416,6 +416,10 @@ try {
   await page.keyboard.press('F8');
   await page.waitForTimeout(100);
   check(Date.now() - m0 < 3000, `typing 19 keys with 100 000 markers: ${Date.now() - m0} ms`);
+  // (the tip comes with the frame that answers F8 – on a slow runner later than the 100 ms above)
+  await page
+    .waitForFunction(() => !!document.getElementById('c').shadowRoot.querySelector('.deco-tip')?.textContent.trim(), null, { timeout: 5000 })
+    .catch(() => undefined);
   const tip = await page.evaluate(() => document.getElementById('c').shadowRoot.querySelector('.deco-tip')?.textContent.trim() ?? '');
   check(tip.startsWith('marker '), `F8 goes to a marker and shows its message (${tip})`);
   await page.evaluate(() => {
