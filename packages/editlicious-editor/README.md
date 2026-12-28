@@ -326,7 +326,8 @@ ed.addEventListener('ed-change', async (e) => {
 
 ## Styling
 
-The element is `display: block` with a default height of `24rem`; give it the height you want.
+The element is `display: flex` with a default height of `24rem`; give it the height you want, but leave its `display`
+alone – as a block it draws no text.
 
 **Every colour of the editor is a CSS custom property** – set it on the element (any selector that matches it) and
 it wins over the chosen `scheme`; what you do not set comes from the scheme. Changes apply at once, also at run
