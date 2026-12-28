@@ -151,7 +151,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-latest
+          # Intel: GitHub's Apple silicon runners (macos-latest) are often out of capacity (12/2026);
+          # the package is universal either way
+          - platform: macos-26-intel
             os: macos
             args: --target universal-apple-darwin
             rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
@@ -361,7 +363,7 @@ jobs:
         run: |
           v=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' src-tauri/wasm/Cargo.lock)
           echo "WASM_BINDGEN=$v" >> "$GITHUB_ENV"
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: wasm-bindgen@${{ env.WASM_BINDGEN }}
       - name: Engine → WebAssembly
