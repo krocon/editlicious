@@ -151,7 +151,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-latest
+          # Intel: GitHub's Apple silicon runners (macos-latest) are often out of capacity (12/2026);
+          # the package is universal either way
+          - platform: macos-26-intel
             os: macos
             args: --target universal-apple-darwin
             rust_targets: aarch64-apple-darwin,x86_64-apple-darwin

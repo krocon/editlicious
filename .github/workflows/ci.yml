@@ -175,7 +175,8 @@ jobs:
       matrix:
         include:
           # the whole workspace, app included
-          - { label: macos, os: macos-latest, scope: --workspace, apt: false, optional: false }
+          # Intel: GitHub's Apple silicon runners (macos-latest) are often out of capacity (12/2026)
+          - { label: macos, os: macos-26-intel, scope: --workspace, apt: false, optional: false }
           - { label: windows, os: windows-latest, scope: --workspace, apt: false, optional: false }
           # Linux, required: the engine crates need no GTK/WebKit – no apt, cannot hang on a mirror
           - label: linux engine
