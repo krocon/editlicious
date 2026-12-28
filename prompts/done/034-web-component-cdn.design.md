@@ -90,6 +90,7 @@ Zwei weitere Funde, weil der Test jetzt auf einem schnellen Rechner und in der C
   funktioniert für Besucher erst, wenn eine Version mit diesem Stand auf npm liegt.
 - Dafür nötig: ein npm-Token mit Schreibrecht auf `editlicious-editor` als Repository-Secret `NPM_TOKEN`, dann
   Actions → Release → Run workflow mit npm = `publish` (nach `pnpm version:set`); oder von Hand wie in
-  `docs/release.md`.
+  `docs/release.md`. *Überholt seit 28.12.2026:* npm schafft solche Token ab – der Workflow veröffentlicht als
+  Trusted Publisher ohne Token und ohne Secret (`docs/release.md` „npm package“).
 - Der CI-Job und der npm-Job des Release-Workflows sind hier geschrieben und als YAML geprüft; gelaufen sind sie
   erst nach dem Push (CI) bzw. beim nächsten Probelauf (Release).

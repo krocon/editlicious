@@ -83,6 +83,22 @@ test('the signing secrets are exported after the last build of dependencies and 
   assert.deepEqual([...places].sort((a, b) => a - b), places);
 });
 
+test('npm trusts the release workflow itself: no token, one job that may ask for its identity, only when asked by hand', () => {
+  for (const f of files) {
+    // granular tokens that publish without 2FA end in January 2027 – trusted publishing needs none
+    assert.doesNotMatch(read(f), /NPM_TOKEN|NODE_AUTH_TOKEN/, `${f}: publishing needs no token`);
+    const ids = [...read(f).matchAll(/^ +id-token: write/gm)].length;
+    assert.equal(ids, f === 'release.yml' ? 1 : 0, `${f}: id-token`);
+  }
+  const text = read('release.yml');
+  const job = text.slice(text.indexOf('\n  npm:\n'), text.indexOf('\n  checksums:\n'));
+  assert.match(job, /^ {6}id-token: write/m, 'the npm job holds the identity');
+  assert.match(job, /registry-url: https:\/\/registry\.npmjs\.org/);
+  const publishing = job.split(/^ {6}- /m).filter((step) => /npm publish(?! --dry-run)/.test(step));
+  assert.equal(publishing.length, 1, 'one step publishes');
+  assert.match(publishing[0], /^ +if: inputs\.npm == 'publish'$/m, 'never by a tag, never by default');
+});
+
 test('known vulnerabilities are looked for weekly, wasm-opt is installed where the engine is built', () => {
   const ci = read('ci.yml');
   assert.match(ci, /cargo audit/);

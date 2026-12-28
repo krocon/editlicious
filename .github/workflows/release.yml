@@ -10,7 +10,8 @@
 #     release notes and checksums. Nothing is published: Marc publishes the draft by hand.
 #   - npm: every run builds the package `editlicious-editor` and shows what `npm publish` would
 #     send (`--dry-run`). It is published only by Run workflow with npm "publish" – never by a
-#     tag, never by default – and only with the secret NPM_TOKEN (docs/release.md).
+#     tag, never by default. npm trusts this workflow (trusted publishing, docs/release.md):
+#     there is no token to store or to renew – so do not rename this file.
 #
 # Signing is optional. Without the secrets below the packages are built unsigned
 # (macOS: Gatekeeper warning, Windows: SmartScreen warning) – see docs/release.md.
@@ -25,7 +26,7 @@ on:
         options: [dry-run, draft]
         default: dry-run
       npm:
-        description: 'npm package editlicious-editor: dry-run = show what would be published; publish = publish it (needs the secret NPM_TOKEN)'
+        description: 'npm package editlicious-editor: dry-run = show what would be published; publish = publish it'
         type: choice
         options: [dry-run, publish]
         default: dry-run
@@ -334,8 +335,9 @@ jobs:
 
   # The npm package of the web component (prompt 034). Built from this commit and checked in
   # every run; `npm publish --dry-run` shows what would go out. Really published only when the
-  # workflow was started by hand with npm = "publish" and the secret NPM_TOKEN exists – with a
-  # provenance statement (id-token) that ties the package to this run.
+  # workflow was started by hand with npm = "publish". No token: npm knows this repository and
+  # this file as trusted publisher and takes the identity of the run (id-token) – which also
+  # signs the provenance statement that ties the package to this run.
   npm:
     name: npm package (${{ inputs.npm == 'publish' && 'publish' || 'dry run' }})
     needs: check
@@ -343,9 +345,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      id-token: write # provenance of the published package
-    env:
-      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+      id-token: write # trusted publishing and provenance
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -382,16 +382,9 @@ jobs:
       - name: What would be published
         working-directory: dist/element/editlicious-editor
         run: npm publish --dry-run --access public
-      - name: Asked to publish, but there is no NPM_TOKEN
-        if: inputs.npm == 'publish' && env.NPM_TOKEN == ''
-        run: |
-          echo "::error::npm = publish needs the repository secret NPM_TOKEN (docs/release.md, “npm package”)"
-          exit 1
       - name: Publish to npm
-        if: inputs.npm == 'publish' && env.NPM_TOKEN != ''
+        if: inputs.npm == 'publish'
         working-directory: dist/element/editlicious-editor
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           npm publish --provenance --access public
           echo "published editlicious-editor ${{ needs.check.outputs.version }} to npm" >> "$GITHUB_STEP_SUMMARY"
