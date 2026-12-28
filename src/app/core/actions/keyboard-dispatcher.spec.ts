@@ -47,6 +47,21 @@ describe('KeyboardDispatcher', () => {
     expect(ran).toEqual(['cursor.left', 'edit.newline', 'file.save']);
   });
 
+  it('leaves the paste key to the browser where its paste event brings the text', () => {
+    const { ran, reg } = setup();
+    reg('edit.paste');
+    const dispatcher = TestBed.inject(KeyboardDispatcher);
+    const inner = host.querySelector('.ed')!;
+    cleanups.push(dispatcher.attach(inner, { nativePaste: true }));
+    let seen = 0;
+    const count = () => void seen++;
+    host.addEventListener('keydown', count);
+    expect(key(el('ed'), 'v', { ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(ran).toEqual([]);
+    // it is the editor's key all the same: the page around does not get it
+    expect(seen).toBe(0);
+  });
+
   it('lets plain typing through to the textarea', () => {
     const { ran } = setup();
     expect(key(el('ed'), 'a').defaultPrevented).toBe(false);

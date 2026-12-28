@@ -344,6 +344,9 @@
   autocomplete="off"
   spellcheck="false"
   wrap="off"
+  (keydown)="onKeyDown($event)"
+  (keyup)="onModifiers($event)"
+  (contextmenu)="prepareCopy()"
   (beforeinput)="onBeforeInput()"
   (input)="onInput()"
   (compositionstart)="onCompositionStart()"
@@ -352,6 +355,6 @@
   (copy)="onClipboard($event, false)"
   (cut)="onClipboard($event, true)"
   (focus)="onFocus()"
-  (blur)="focused.set(false)"
+  (blur)="onBlur()"
 ></textarea>
 <div class="sr-only" aria-live="polite">{{ status() }}</div>

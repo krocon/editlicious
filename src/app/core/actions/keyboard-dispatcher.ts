@@ -30,6 +30,7 @@ export class KeyboardDispatcher {
   private provider: ContextProvider = () => ['global'];
   private readonly fallbacks = new Map<ActionContext, (e: KeyboardEvent) => boolean>();
   private attached: EventTarget | null = null;
+  private nativePaste = false;
 
   setContextProvider(p: ContextProvider): void {
     this.provider = p;
@@ -48,11 +49,17 @@ export class KeyboardDispatcher {
   /**
    * Listens on `target`: the app on its `document` (with the webview's context menu blocked),
    * an embedded editor only on its own host element and never on the page's context menu
-   * (design 025 E7). Returns the detach function; a second attach is ignored.
+   * (design 025 E7). `nativePaste`: the paste key is left to the browser – its `paste` event brings
+   * the text without asking for permission, and also without HTTPS. Returns the detach function; a
+   * second attach is ignored.
    */
-  attach(target: EventTarget, options: { contextMenu?: boolean } = {}): () => void {
+  attach(
+    target: EventTarget,
+    options: { contextMenu?: boolean; nativePaste?: boolean } = {},
+  ): () => void {
     if (this.attached) return () => undefined;
     this.attached = target;
+    this.nativePaste = options.nativePaste ?? false;
     const down = (e: Event) => this.handle(e as KeyboardEvent);
     const up = (e: Event) => this.keyup(e as KeyboardEvent);
     const menu = (e: Event) => this.contextMenu(e as MouseEvent);
@@ -112,6 +119,10 @@ export class KeyboardDispatcher {
       if (!id || !this.actions.available(id)) continue;
       // ⌘V, ⌘C, ⌘Z … in the find field belong to the field, not to the document
       if (TEXT_FIELD_ACTIONS.has(id) && isTextField(target)) return;
+      if (id === 'edit.paste' && this.nativePaste) {
+        e.stopPropagation();
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       if (e.repeat && !this.actions.def(id)?.repeat) return;

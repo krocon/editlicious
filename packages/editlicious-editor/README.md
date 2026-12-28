@@ -509,8 +509,16 @@ export class CodeView { /* … */ }
 
 ## Browser support
 
-Current Chrome, Edge, Firefox and Safari (ES2022 modules, WebAssembly, module workers). Copying writes `text/plain`
-and – for *copy as HTML* – `text/html` via the asynchronous clipboard API.
+Current Chrome, Edge, Firefox and Safari (ES2022 modules, WebAssembly, module workers).
+
+Copying writes `text/plain` and – for *copy as HTML* – `text/html` via the asynchronous clipboard API. That API only
+exists on HTTPS pages and `localhost`. On other pages (`http://nas.local`) copy, cut and paste work as well, with the
+browser's own clipboard events. There Safari only copies text it has when the key is pressed, so the editor fetches the
+selection as soon as <kbd>⌘</kbd>/<kbd>Ctrl</kbd> goes down; above 5 million characters, for *copy as HTML* and from
+your own buttons, Safari may refuse, and the editor says so.
+
+The paste key uses the browser's `paste` event everywhere, so no browser asks for permission. `runAction('edit.paste')`
+needs the asynchronous API.
 
 ## Size
 

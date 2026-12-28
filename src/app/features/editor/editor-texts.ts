@@ -29,6 +29,7 @@ const EN = {
   noMoreMatches: 'No more occurrences.',
   htmlTooLarge: 'Too much for “copy as HTML” – select at most 20,000 lines.',
   copiedHtml: 'Copied as HTML.',
+  copyRefused: 'The browser did not allow copying – press the keys again.',
   sortTooLarge: 'Too much to sort at once – select at most 512 MB of lines.',
   encoding: 'Encoding',
   encodingPlaceholder: 'Type to filter encodings',
@@ -96,6 +97,7 @@ export const EDITOR_TEXTS = translatable('editor', EN, {
     noMoreMatches: 'Keine weiteren Vorkommen.',
     htmlTooLarge: 'Zu viel für „Als HTML kopieren“ – höchstens 20.000 Zeilen auswählen.',
     copiedHtml: 'Als HTML kopiert.',
+    copyRefused: 'Der Browser hat das Kopieren nicht erlaubt – die Tasten noch einmal drücken.',
     sortTooLarge: 'Zu viel zum Sortieren – höchstens 512 MB an Zeilen auswählen.',
     encoding: 'Zeichenkodierung',
     encodingPlaceholder: 'Tippen, um Kodierungen zu filtern',
@@ -160,6 +162,7 @@ export const EDITOR_TEXTS = translatable('editor', EN, {
     htmlTooLarge:
       'Trop volumineux pour « Copier en HTML » – sélectionnez au maximum 20 000 lignes.',
     copiedHtml: 'Copié en HTML.',
+    copyRefused: 'Le navigateur n’a pas autorisé la copie – appuyez de nouveau sur les touches.',
     sortTooLarge:
       'Trop volumineux pour trier en une fois – sélectionnez au maximum 512 Mo de lignes.',
     encoding: 'Encodage',
@@ -230,6 +233,7 @@ export const EDITOR_TEXTS = translatable('editor', EN, {
     htmlTooLarge:
       'Demasiado grande para «Copiar como HTML» – selecciona como máximo 20 000 líneas.',
     copiedHtml: 'Copiado como HTML.',
+    copyRefused: 'El navegador no permitió copiar: pulse las teclas otra vez.',
     sortTooLarge: 'Demasiado para ordenar de una vez – selecciona como máximo 512 MB de líneas.',
     encoding: 'Codificación',
     encodingPlaceholder: 'Escribe para filtrar codificaciones',
@@ -296,6 +300,7 @@ export const EDITOR_TEXTS = translatable('editor', EN, {
     noMoreMatches: 'Brak kolejnych wystąpień.',
     htmlTooLarge: 'Za dużo dla „Kopiuj jako HTML” – zaznacz najwyżej 20 000 wierszy.',
     copiedHtml: 'Skopiowano jako HTML.',
+    copyRefused: 'Przeglądarka nie zezwoliła na kopiowanie – naciśnij klawisze jeszcze raz.',
     sortTooLarge: 'Za dużo do jednorazowego sortowania – zaznacz najwyżej 512 MB wierszy.',
     encoding: 'Kodowanie',
     encodingPlaceholder: 'Wpisz, aby filtrować kodowania',
@@ -361,6 +366,7 @@ export const EDITOR_TEXTS = translatable('editor', EN, {
     noMoreMatches: 'Больше вхождений нет.',
     htmlTooLarge: 'Слишком много для «Копировать как HTML» — выделите не более 20 000 строк.',
     copiedHtml: 'Скопировано как HTML.',
+    copyRefused: 'Браузер не разрешил копирование – нажмите клавиши ещё раз.',
     sortTooLarge: 'Слишком большой объём для сортировки — выделите не более 512 МБ строк.',
     encoding: 'Кодировка',
     encodingPlaceholder: 'Введите для фильтрации кодировок',

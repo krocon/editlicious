@@ -6,14 +6,17 @@
 // 2. How the engine starts (prompt 034), in Chromium, Firefox and WebKit: library from the
 //    page's own origin, from another origin (a CDN), each with and without a strict Content
 //    Security Policy, and a start that fails.
+// 3. Copy, cut and paste on a page without HTTPS (a server in the local network), in all three:
+//    the page is served on this machine's own network address. This part uses the clipboard.
 //
 // Playwright is a dev dependency; its browsers are not (`pnpm exec playwright install chromium
 // firefox webkit`). Without them the script says so and stops – in CI (`CI` set) that is an error.
-// `ONLY=start` or `ONLY=demo` runs one part, `BROWSERS=chromium` fewer browsers.
+// `ONLY=start`, `ONLY=demo` or `ONLY=clipboard` runs one part, `BROWSERS=chromium` fewer browsers.
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { networkInterfaces } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -96,7 +99,7 @@ const POLICIES = {
   noworker: "default-src 'none'; script-src 'self' LIB 'wasm-unsafe-eval'; worker-src 'none'; connect-src LIB; style-src 'unsafe-inline'",
 };
 
-function serve(dir, { cors = false } = {}) {
+function serve(dir, { cors = false, host = '127.0.0.1' } = {}) {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     const headers = cors ? { 'access-control-allow-origin': '*' } : {};
@@ -120,7 +123,7 @@ function serve(dir, { cors = false } = {}) {
       res.writeHead(404, headers).end();
     }
   });
-  return new Promise((r) => server.listen(0, '127.0.0.1', () => r(server)));
+  return new Promise((r) => server.listen(0, host, () => r(server)));
 }
 
 const server = await serve(site);
@@ -206,8 +209,89 @@ async function startCases(name) {
   }
 }
 
-if (only !== 'demo') for (const name of ENGINES) await startCases(name);
-if (only === 'start') {
+// ---------------------------------------------------------------- without HTTPS (http://tower)
+
+/**
+ * `navigator.clipboard` only exists on HTTPS pages and localhost. Every other page copies within
+ * the keystroke or not at all (Safari) and pastes from the browser's `paste` event.
+ */
+async function clipboardCases(name, base) {
+  const browser = await playwright[name].launch();
+  try {
+    const page = await browser.newPage();
+    const q = new URLSearchParams({ lib: `${base}/embed/lib/`, mode: 'init', init: '{}' });
+    await page.goto(`${base}/__start.html?${q}`);
+    await page.waitForFunction(() => window.result?.events.includes('ready'), null, { timeout: 20000 });
+    const insecure = await page.evaluate(() => !isSecureContext && !navigator.clipboard);
+    check(insecure, `${name}: the page has no clipboard of its own`);
+    await page.evaluate(() => {
+      const t = document.createElement('textarea');
+      t.id = 'plain';
+      document.body.append(t);
+    });
+    const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
+    const value = () => page.evaluate(() => document.getElementById('x').getValue());
+    /** What another field gets: the real clipboard. */
+    const elsewhere = async () => {
+      await page.evaluate(() => (document.getElementById('plain').value = ''));
+      await page.locator('#plain').focus();
+      await page.keyboard.press(`${mod}+v`);
+      await page.waitForTimeout(150);
+      return page.evaluate(() => document.getElementById('plain').value);
+    };
+    /** Mod stays down for all keys, with the pauses of a fast typist. */
+    const held = async (...keys) => {
+      await page.locator('#x textarea').focus();
+      await page.keyboard.down(mod);
+      for (const k of keys) {
+        await page.waitForTimeout(60);
+        await page.keyboard.press(k);
+      }
+      await page.keyboard.up(mod);
+      await page.waitForTimeout(200);
+    };
+
+    await page.evaluate(() => document.getElementById('x').setValue('one äö\ntwo\nthree'));
+    await held('a', 'c');
+    let got = await elsewhere();
+    check(got === 'one äö\ntwo\nthree', `${name}: Mod+A, Mod+C copies everything (${JSON.stringify(got)})`);
+
+    await page.evaluate(() => document.getElementById('x').goTo(2, 1));
+    await held('c');
+    got = await elsewhere();
+    check(got === 'two\n', `${name}: Mod+C without a selection copies the line (${JSON.stringify(got)})`);
+
+    await held('x');
+    got = [await elsewhere(), await value()];
+    check(got.join('|') === 'two\n|one äö\nthree', `${name}: Mod+X takes the line away (${JSON.stringify(got)})`);
+
+    await held('v');
+    got = await value();
+    check(got === 'one äö\ntwo\nthree', `${name}: Mod+V puts it back (${JSON.stringify(got)})`);
+
+    await page.evaluate(() => (document.getElementById('plain').value = 'from the page'));
+    await page.locator('#plain').focus();
+    await page.keyboard.press(`${mod}+a`);
+    await page.keyboard.press(`${mod}+c`);
+    await held('a', 'v');
+    got = await value();
+    check(got === 'from the page', `${name}: text copied elsewhere arrives (${JSON.stringify(got)})`);
+  } finally {
+    await browser.close();
+  }
+}
+
+if (only === '' || only === 'clipboard') {
+  const lan = Object.values(networkInterfaces()).flat().find((i) => i?.family === 'IPv4' && !i.internal)?.address;
+  if (lan) {
+    const plain = await serve(site, { host: lan });
+    // one after the other: they share the clipboard
+    for (const name of ENGINES) await clipboardCases(name, `http://${lan}:${plain.address().port}`);
+    plain.close();
+  } else console.log('no network address – the clipboard without HTTPS was not checked');
+}
+if (only === '' || only === 'start') await Promise.all(ENGINES.map(startCases));
+if (only === 'start' || only === 'clipboard') {
   server.close();
   cdn.close();
   process.exit();

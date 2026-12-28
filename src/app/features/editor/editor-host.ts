@@ -33,11 +33,20 @@ export const EDITOR_EMBEDDED = new InjectionToken<boolean>('EDITOR_EMBEDDED', {
 export interface ClipboardBridge {
   /**
    * Called in the same keystroke as the copy: `done` resolves when the engine has the text;
-   * `html`: "copy as HTML" (text and HTML).
+   * `html`: "copy as HTML" (text and HTML). `false` = the browser did not take it.
    */
-  write(docId: number, html: boolean, done: Promise<unknown>): void;
+  write(docId: number, html: boolean, done: Promise<unknown>): Promise<boolean>;
   /** The text to paste, `null` = nothing (or not allowed). */
   read(): Promise<string | null>;
+  /**
+   * A copy may follow (Mod goes down, the context menu opens): fetch its text once `before` is
+   * done. Without HTTPS a page may copy only within the keystroke itself (Safari).
+   */
+  prepare?(docId: number, before: Promise<unknown>): void;
+  /** Text or selection may change: what was prepared is no longer true. */
+  forget?(): void;
+  /** Puts the prepared text into the browser's own `copy`/`cut` event; `false` = nothing ready. */
+  fill?(docId: number, e: ClipboardEvent): boolean;
 }
 
 export const EDITOR_CLIPBOARD = new InjectionToken<ClipboardBridge | null>('EDITOR_CLIPBOARD', {

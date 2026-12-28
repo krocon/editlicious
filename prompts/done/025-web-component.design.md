@@ -57,6 +57,15 @@
   nehmen Promises an); Fallback `writeText` nach dem Befehl. Einfügen per Tastatur (`edit.paste`):
   `navigator.clipboard.readText()` → `insert`; das Kontextmenü-Einfügen nutzt weiter `ClipboardEvent` (`onPaste`).
   Kopiert wird immer nur, was die Engine liefert (Auswahl begrenzt wie in der App, 002 E11).
+  **Nachtrag 2026-12-28 (ohne HTTPS):** `navigator.clipboard` fehlt auf Seiten ohne HTTPS (`http://tower`). Dort – und
+  wenn die Seite es nicht benutzen darf – geht der Text über das `copy`-Ereignis hinaus (`execCommand('copy')`,
+  `browser-clipboard.ts::handOver`). Gemessen: Chromium und Firefox erlauben das noch 1,5 s nach dem Tastendruck, WebKit
+  (System, macOS 27) nur im Tastendruck selbst. Deshalb holt `ClipboardBridge.prepare` den Text schon, wenn Mod
+  heruntergeht oder das Kontextmenü aufgeht, und wieder nach jedem Befehl, solange Mod gehalten wird; `forget` verwirft
+  ihn bei jeder Änderung. Einfügen per Taste überlässt die Komponente dem `paste`-Ereignis (`nativePaste` im
+  `KeyboardDispatcher`). Lehnt der Browser ab, steht das in der Statuszeile. Prüfung: `ONLY=clipboard` in
+  `scripts/embed-e2e.mjs` (eigene Netzadresse = kein Secure Context); das WebKit von Playwright ist nachsichtiger als
+  das des Systems und beweist den Safari-Fall allein nicht.
 - **E7 Mehrinstanz** – die Einbettung stellt pro Komponente bereit (`providers`): `ActionService`,
   `KeyboardDispatcher`, `FindStore`, `DialogService`, `PickService` und die Ansichtseinstellungen. Die Desktop-App
   bekommt dieselben Klassen weiter aus dem Root-Injector – Verhalten unverändert.

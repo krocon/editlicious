@@ -409,7 +409,7 @@ export class EditliciousEditor {
     }
     afterNextRender(() => {
       const target = this.host.shadowRoot ?? this.host;
-      const detach = dispatcher.attach(target, { contextMenu: false });
+      const detach = dispatcher.attach(target, { contextMenu: false, nativePaste: true });
       this.destroyRef.onDestroy(detach);
       void this.start();
     });

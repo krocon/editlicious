@@ -45,6 +45,10 @@ import {
 } from './editor-host';
 import { language } from '../../core/i18n/i18n';
 
+/** Commands that put text on the clipboard. */
+const COPIES: ReadonlySet<Command['type']> = new Set(['copy', 'cut', 'copyHtml']);
+/** Longer selections are not fetched before the copy (every press of Mod would). */
+const MAX_PREPARED = 5_000_000;
 /** Cells of padding left of the text. */
 const PAD_CELLS = 1;
 /** Width of the quiet scrollbars in px. */
@@ -833,6 +837,7 @@ export class EditorView {
    * e.g. replacing the whole text from outside (design 025 E9).
    */
   enqueue(fn: () => Promise<unknown>): Promise<unknown> {
+    this.clipboard?.forget?.();
     this.chain = this.chain.then(fn).catch(() => undefined);
     return this.chain.then(() => this.send({ type: 'frame' }));
   }
@@ -937,6 +942,10 @@ export class EditorView {
     // in between is older than what was typed since (design 040)
     this.pending += 1;
     const done = this.queue(cmd);
+    if (!VIEW_ONLY_COMMANDS.has(cmd.type)) {
+      this.clipboard?.forget?.();
+      this.prepareAgain();
+    }
     void done.finally(() => {
       this.pending -= 1;
       this.syncField();
@@ -971,8 +980,11 @@ export class EditorView {
       return this.chain;
     }
     this.chain = this.chain.then(() => this.runNow(id, cmd));
-    if (this.clipboard && (cmd.type === 'copy' || cmd.type === 'cut' || cmd.type === 'copyHtml')) {
-      this.clipboard.write(id, cmd.type === 'copyHtml', this.chain);
+    if (this.clipboard && COPIES.has(cmd.type)) {
+      const written = this.clipboard.write(id, cmd.type === 'copyHtml', this.chain);
+      void written.then((ok) => {
+        if (!ok) this.status.set(this.texts.copyRefused);
+      });
     }
     return this.chain;
   }
@@ -1197,7 +1209,44 @@ export class EditorView {
 
   protected onClipboard(e: ClipboardEvent, cut: boolean): void {
     e.preventDefault();
+    if (this.clipboard?.fill?.(this.docId(), e)) {
+      // the browser has the text already; what is left of a cut is taking it away
+      if (cut) void this.enqueue(() => this.api.command(this.docId(), { type: 'cut' }));
+      return;
+    }
     void this.send({ type: cut ? 'cut' : 'copy' });
+  }
+
+  /** Mod is down: more shortcuts may follow (select all, then copy). */
+  private modHeld = false;
+
+  /** Mod went down: a copy may follow (see `ClipboardBridge.prepare`). */
+  protected onKeyDown(e: KeyboardEvent): void {
+    this.onModifiers(e);
+    if ((e.key === 'Control' || e.key === 'Meta') && !e.repeat) this.prepareCopy();
+  }
+
+  protected onModifiers(e: KeyboardEvent): void {
+    this.modHeld = e.ctrlKey || e.metaKey;
+  }
+
+  protected onBlur(): void {
+    this.focused.set(false);
+    this.modHeld = false;
+  }
+
+  /** After a command that changed text or selection while Mod stays down. */
+  private prepareAgain(): void {
+    if (!this.modHeld || !this.clipboard?.prepare) return;
+    const chain = this.chain;
+    void chain.then(() => {
+      if (this.modHeld && chain === this.chain) this.prepareCopy();
+    });
+  }
+
+  protected prepareCopy(): void {
+    if ((this.frame()?.selChars ?? 0) > MAX_PREPARED) return;
+    this.clipboard?.prepare?.(this.docId(), this.chain);
   }
 
   // ---------------------------------------------------------------- mouse

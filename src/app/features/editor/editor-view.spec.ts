@@ -762,7 +762,7 @@ describe('EditorView with a browser clipboard (design 025 E6)', () => {
     const bridge = {
       write: (id: number, html: boolean, done: Promise<unknown>) => {
         writes.push({ id, html });
-        void done;
+        return done.then(() => true);
       },
       read: () => Promise.resolve('from page'),
     };
@@ -780,6 +780,92 @@ describe('EditorView with a browser clipboard (design 025 E6)', () => {
     await view.run({ type: 'paste' });
     expect(api.sent('paste').length).toBe(0);
     expect(api.sent('insert').at(-1)).toEqual({ type: 'insert', text: 'from page' });
+  });
+
+  /** A bridge that needs the text before the keystroke (a page without HTTPS). */
+  function bridge(ok = true) {
+    const log: string[] = [];
+    return {
+      log,
+      filled: false,
+      write: (_id: number, _html: boolean, done: Promise<unknown>) => {
+        log.push('write');
+        return done.then(() => ok);
+      },
+      read: () => Promise.resolve(null),
+      prepare: (id: number) => void log.push(`prepare ${id}`),
+      forget: () => void log.push('forget'),
+      fill(this: { filled: boolean }) {
+        return this.filled;
+      },
+    };
+  }
+
+  async function withBridge(b: ReturnType<typeof bridge>) {
+    TestBed.configureTestingModule({ providers: [{ provide: EDITOR_CLIPBOARD, useValue: b }] });
+    const s = await setup();
+    b.log.length = 0;
+    return { ...s, field: s.el.querySelector('textarea')! };
+  }
+
+  it('prepares a copy when Mod goes down and forgets it when the text or selection may change', async () => {
+    const b = bridge();
+    const { fixture, field } = await withBridge(b);
+    const down = (key: string, init: KeyboardEventInit = {}) =>
+      field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...init }));
+    down('Control', { ctrlKey: true });
+    down('Control', { ctrlKey: true, repeat: true });
+    down('Shift');
+    expect(b.log).toEqual(['prepare 7']);
+    await fixture.componentInstance.run({ type: 'copy' });
+    expect(b.log).toEqual(['prepare 7', 'write']);
+    await fixture.componentInstance.run({ type: 'selectAll' });
+    expect(b.log.at(-1)).toBe('forget');
+    field.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    expect(b.log.at(-1)).toBe('prepare 7');
+  });
+
+  it('prepares again after a command while Mod stays down (select all, then copy; cut twice)', async () => {
+    const b = bridge();
+    const { fixture, field } = await withBridge(b);
+    const settle = async () => {
+      await fixture.whenStable();
+      await new Promise((r) => setTimeout(r));
+    };
+    const press = (type: string, key: string, init: KeyboardEventInit = {}) =>
+      field.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, ...init }));
+    press('keydown', 'Control', { ctrlKey: true });
+    await fixture.componentInstance.run({ type: 'selectAll' });
+    await settle();
+    expect(b.log).toEqual(['prepare 7', 'forget', 'prepare 7']);
+    await fixture.componentInstance.run({ type: 'cut' });
+    await settle();
+    expect(b.log.slice(3)).toEqual(['write', 'forget', 'prepare 7']);
+    press('keyup', 'Control');
+    await fixture.componentInstance.run({ type: 'selectAll' });
+    await settle();
+    expect(b.log.slice(6)).toEqual(['forget']);
+  });
+
+  it('a prepared text goes into the copy event of the browser, a cut still cuts', async () => {
+    const b = bridge();
+    const { fixture, field, api } = await withBridge(b);
+    b.filled = true;
+    field.dispatchEvent(new Event('copy', { bubbles: true, cancelable: true }));
+    field.dispatchEvent(new Event('cut', { bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r));
+    expect(b.log.filter((l) => l === 'write')).toEqual([]);
+    expect(api.sent('copy').length).toBe(0);
+    expect(api.sent('cut').length).toBe(1);
+  });
+
+  it('says so when the browser did not take the copy', async () => {
+    const { fixture, el } = await withBridge(bridge(false));
+    await fixture.componentInstance.run({ type: 'copy' });
+    await new Promise((r) => setTimeout(r));
+    await fixture.whenStable();
+    expect(el.querySelector('[aria-live="polite"]')?.textContent).toContain('did not allow');
   });
 });
 
